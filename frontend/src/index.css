@@ -1,0 +1,141 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html, body, #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow-x: hidden;
+  }
+
+  /* Tabular numerals for telemetry, timers, coordinates, metrics */
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Subtle hairline focus rings */
+  button:focus-visible, input:focus-visible, select:focus-visible {
+    outline: 2px solid #2563EB;
+    outline-offset: 1px;
+  }
+}
+
+/* Tactile button press */
+.btn-press:active:not(:disabled) {
+  transform: translateY(1px) scale(0.99);
+}
+
+/* Leaflet map refinements */
+.leaflet-container {
+  font-family: 'Inter', system-ui, sans-serif;
+  background: #e2e8f0;
+}
+.dark .leaflet-container {
+  background: #0f172a;
+}
+
+/* Softly dim standard OSM tiles in dark mode (satellite layer opts out via class) */
+.dark .ll-map-standard .leaflet-tile-pane {
+  filter: invert(90%) hue-rotate(180deg) brightness(0.92) contrast(0.92) saturate(0.85);
+}
+
+.leaflet-popup-content-wrapper {
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.14);
+}
+.dark .leaflet-popup-content-wrapper,
+.dark .leaflet-popup-tip {
+  background: #0f172a;
+  color: #f1f5f9;
+  border-color: #334155;
+}
+
+/* Pulse ring strictly for the selected destination hospital marker */
+@keyframes lifelink-pulse {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.75;
+  }
+  70% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+.hospital-pulse-ring {
+  animation: lifelink-pulse 2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+/* Crisp custom scrollbars */
+.thin-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.thin-scroll::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.35);
+  border-radius: 9999px;
+}
+.thin-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.55);
+}
+.thin-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Dispatch workspace */
+.dispatch-panel {
+  box-shadow: 5px 0 22px rgb(15 23 42 / .06);
+}
+.dispatch-panel select, .dispatch-panel input[type=text], .dispatch-panel input[type=number] {
+  min-height: 35px;
+  font-size: 12px;
+}
+.dispatch-panel button:disabled { cursor: not-allowed }
+.dispatch-panel .text-\[11px\].font-medium { font-size: 12px; }
+.source-row {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 76%);
+  align-items: center;
+  font-weight: 600;
+}
+.source-row [role=group] {
+  @apply grid grid-cols-2 gap-1 rounded-xl p-1 bg-slate-100 dark:bg-slate-800;
+}
+.source-row button {
+  @apply flex justify-center items-center gap-1.5 text-[11px] sm:text-xs rounded-lg py-2 text-slate-500 dark:text-slate-400 transition-colors;
+}
+.source-row button svg { width: 14px; height: 14px }
+.source-row button[aria-pressed=true] {
+  @apply bg-white text-slate-900 shadow-sm dark:bg-slate-600 dark:text-white;
+}
+.source-row button:last-child[aria-pressed=true] { @apply bg-teal-700 text-white; }
+.source-row button:not([aria-pressed=true]):enabled:hover { @apply text-teal-700 dark:text-teal-300; }
+.source-row button[aria-pressed=false]:disabled { opacity: .55; }
+.source-alert, .source-info { @apply text-[11px] leading-relaxed rounded-lg px-3 py-2; }
+.source-alert { @apply text-amber-900 bg-amber-50 dark:bg-amber-950 dark:text-amber-200; }
+.source-info { @apply text-teal-800 bg-teal-50 dark:bg-teal-950 dark:text-teal-200; }
+.objective { @apply border-slate-200 dark:border-slate-700 hover:border-red-400; }
+.objective[aria-pressed=true] {
+  @apply border-red-500 text-red-700 bg-red-50 dark:text-red-300 dark:bg-red-950/40;
+}
+.route-overview {
+  @apply flex items-center justify-around bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 shrink-0 px-2 md:px-6 py-2 md:py-4 xl:gap-6;
+}
+.route-overview > div:not(:first-child) { @apply xl:pl-6 xl:border-l border-slate-200 dark:border-slate-700; }
+.summary-label {
+  @apply text-[10px] uppercase tracking-wider font-semibold text-slate-500 dark:text-slate-400;
+}
+.route-overview strong { @apply text-base md:text-xl tracking-tight tabular-nums; }
+.route-overview small { @apply text-[11px] text-slate-500 dark:text-slate-400; }
+.ll-map-standard .leaflet-tile-pane { filter: saturate(.68); }
+@media (max-width: 1023px) {
+  .dispatch-panel > div:first-child { padding-block: 6px }
+  .dispatch-panel > div:first-child p { display: none }
+  .dispatch-panel > div:last-child { padding-block: 6px }
+}

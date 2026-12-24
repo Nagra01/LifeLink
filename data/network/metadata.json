@@ -1,0 +1,135 @@
+{
+  "region": "Jammu City, Jammu and Kashmir, India",
+  "source": "OpenStreetMap via Overpass API",
+  "downloaded_at": "2026-12-22T19:44:51.306888+00:00",
+  "prepared_at": "2026-12-22T19:46:10.138255+00:00",
+  "bbox_swne": [
+    32.652,
+    74.8,
+    32.77,
+    74.935
+  ],
+  "nodes": 24776,
+  "edges": 60107,
+  "major_overlay_segments": 4111,
+  "named_edges": 2510,
+  "osm_maxspeed_edges": 172,
+  "total_road_length_km": 4331.31,
+  "simulation_seed": 42,
+  "assumed_speeds_kmph": {
+    "motorway": 70.0,
+    "motorway_link": 45.0,
+    "trunk": 55.0,
+    "trunk_link": 40.0,
+    "primary": 45.0,
+    "primary_link": 35.0,
+    "secondary": 38.0,
+    "secondary_link": 30.0,
+    "tertiary": 30.0,
+    "tertiary_link": 25.0,
+    "unclassified": 24.0,
+    "residential": 20.0,
+    "living_street": 15.0,
+    "service": 15.0
+  },
+  "hospital_snap_audit": [
+    {
+      "id": "B01",
+      "name": "Government Medical College Blood Bank",
+      "road_node_id": "11268543876",
+      "snap_distance_m": 94.5
+    },
+    {
+      "id": "H01",
+      "name": "SMGS Hospital",
+      "road_node_id": "10281684803",
+      "snap_distance_m": 14.4
+    },
+    {
+      "id": "H02",
+      "name": "Super Speciality Hospital",
+      "road_node_id": "9824155297",
+      "snap_distance_m": 56.5
+    },
+    {
+      "id": "H03",
+      "name": "Government Hospital, Gandhi Nagar",
+      "road_node_id": "10282210713",
+      "snap_distance_m": 73.6
+    },
+    {
+      "id": "H04",
+      "name": "Government Hospital, Sarwal",
+      "road_node_id": "5037877008",
+      "snap_distance_m": 50.8
+    },
+    {
+      "id": "H05",
+      "name": "ASCOMS Hospital",
+      "road_node_id": "10268979138",
+      "snap_distance_m": 12.0
+    },
+    {
+      "id": "H06",
+      "name": "Bee Enn General Hospital",
+      "road_node_id": "3706035578",
+      "snap_distance_m": 62.0
+    },
+    {
+      "id": "H07",
+      "name": "Maxx Lyfe Hospital & Trauma Centre",
+      "road_node_id": "10259258815",
+      "snap_distance_m": 28.3
+    },
+    {
+      "id": "H08",
+      "name": "Rajiv Gandhi Hospital",
+      "road_node_id": "7674428302",
+      "snap_distance_m": 59.8
+    },
+    {
+      "id": "H09",
+      "name": "National Hospital",
+      "road_node_id": "10267044328",
+      "snap_distance_m": 41.0
+    },
+    {
+      "id": "H10",
+      "name": "Maharishi Dayanand Hospital",
+      "road_node_id": "10279501480",
+      "snap_distance_m": 46.9
+    },
+    {
+      "id": "H11",
+      "name": "Swami Vivekananda Hospital",
+      "road_node_id": "9928963635",
+      "snap_distance_m": 21.9
+    },
+    {
+      "id": "H12",
+      "name": "SDDM Hospital",
+      "road_node_id": "5296947840",
+      "snap_distance_m": 16.4
+    },
+    {
+      "id": "H13",
+      "name": "JK Medicity Super Speciality Hospital",
+      "road_node_id": "10279558817",
+      "snap_distance_m": 24.2
+    },
+    {
+      "id": "H14",
+      "name": "Cure N Care Hospital",
+      "road_node_id": "1796312722",
+      "snap_distance_m": 32.9
+    },
+    {
+      "id": "H15",
+      "name": "Sudan Heart Care Centre",
+      "road_node_id": "10267225690",
+      "snap_distance_m": 51.9
+    }
+  ],
+  "graph_json_mb": 26.72,
+  "graphml_mb": 29.03
+}

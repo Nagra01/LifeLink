@@ -1,0 +1,16 @@
+{
+  "simulated": true,
+  "disclaimer": "All blood inventory quantities are simulated for academic demonstration purposes only.",
+  "low_stock_threshold": 10,
+  "blood_bank_id": "B01",
+  "groups": {
+    "A+": 25,
+    "A-": 8,
+    "B+": 32,
+    "B-": 12,
+    "AB+": 15,
+    "AB-": 5,
+    "O+": 40,
+    "O-": 10
+  }
+}

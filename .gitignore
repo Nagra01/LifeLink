@@ -1,0 +1,31 @@
+node_modules/
+frontend/dist/
+__pycache__/
+*.pyc
+backend/.venv/
+data/lifelink_inventory.db
+data/network/jammu_osm_raw.json
+# Local secrets and machine-specific settings
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+.npmrc
+.netrc
+.venv/
+.pytest_cache/
+.idea/
+.vscode/
+.codex/
+*.db
+*.db-*
+*.sqlite*
+artifacts/
+*.tsbuildinfo
+# Regenerable exports. The compact JSON network is included for offline routing.
+data/network/jammu_graph.graphml
+data/network/osm_hospitals_raw.json
+*.log
