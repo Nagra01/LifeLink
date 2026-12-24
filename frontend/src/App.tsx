@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isPages } from './deployment';
+import { Startup } from './components/Startup';
 import { useGPS, metres, projectGPS, isApproximate, type Fix } from './services/gps';
 import { api, type TrafficSnapshot } from './services/api';
 import type {
@@ -29,10 +31,16 @@ import { HistoryPage } from './pages/HistoryPage';
 import { AboutPage } from './pages/AboutPage';
 import { SettingsPage } from './pages/SettingsPage';
 
+// Privacy settings can deny access to localStorage, even when reading the property.
+function preference(key: string) {
+  try { return window.localStorage.getItem(key); } catch { return null; }
+}
+
 export function App() {
-  const [glass, setGlass] = useState(() => localStorage.getItem('lifelink-glass') !== 'off');
-  useEffect(() => localStorage.setItem('lifelink-glass', glass ? 'on' : 'off'), [glass]);
-  const [dark, setDark] = useState<boolean>(() => localStorage.getItem('lifelink-theme') === 'dark');
+  const [glass, setGlass] = useState(() => preference('lifelink-glass') !== 'off');
+  const [dark, setDark] = useState(() => preference('lifelink-theme') === 'dark');
+  const [startupError, setStartupError] = useState('');
+  const [attempt, setAttempt] = useState(0);
   const [activeTab, setActiveTab] = useState<NavTab>('dispatch');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -112,8 +120,13 @@ export function App() {
   // Apply light/dark class on <html>
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark);
-    localStorage.setItem('lifelink-theme', dark ? 'dark' : 'light');
-  }, [dark]);
+    try {
+      localStorage.setItem('lifelink-theme', dark ? 'dark' : 'light');
+      localStorage.setItem('lifelink-glass', glass ? 'on' : 'off');
+    } catch {
+      // Keep both appearance settings in React state for this tab.
+    }
+  }, [dark, glass]);
 
   // Initial data load
   const refreshNetwork = useCallback(async () => {
@@ -124,15 +137,29 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 30000);
     (async () => {
       try {
         const [health, hosp, inv, sc, mr] = await Promise.all([
-          api.health(),
-          api.getHospitals(),
-          api.getInventory(),
-          api.getTrafficScenarios(),
-          api.getMajorRoads(),
+          api.health(controller.signal),
+          api.getHospitals(controller.signal),
+          api.getInventory(controller.signal),
+          api.getTrafficScenarios(controller.signal),
+          api.getMajorRoads(controller.signal),
         ]);
+        if (cancelled) return;
+        const facilities = [hosp.blood_bank, ...hosp.hospitals];
+        if (!hosp.hospitals.length || facilities.some(facility => {
+          const stock = inv.locations?.[facility.id];
+          return !stock?.groups || !Array.isArray(stock.links) || !Array.isArray(stock.items);
+        })) {
+          setStartupError(isPages
+            ? 'Hospital stock data is incomplete. Reload to fetch the latest map data.'
+            : 'The local server returned outdated hospital stock data. Restart LifeLink with start.bat, then retry.');
+          return;
+        }
         setTrafficConfigured(Boolean(health.traffic.live_configured));
         setNodeCount(health.nodes);
         setEdgeCount(health.edges);
@@ -143,11 +170,20 @@ export function App() {
         setScenarios(sc.scenarios);
         setMajorRoads(mr.roads);
         setBlockedRoads(mr.blocked);
-      } catch (e: any) {
-        showToast('error', 'Unable to load the road network', e.message);
+      } catch {
+        if (!cancelled) setStartupError(isPages
+          ? 'Unable to load the Jammu road network. Check your connection and reload.'
+          : 'Cannot reach the LifeLink backend. Start it with start.bat or npm run dev, then retry.');
+      } finally {
+        window.clearTimeout(timeout);
       }
     })();
-  }, [showToast]);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [attempt]);
 
   useEffect(() => {
     if (!toast || toast.type === 'error') return;
@@ -430,7 +466,7 @@ export function App() {
         await applyTraffic(data);
       } catch (err: any) {
         if (stopped) return;
-        setFlowError(err.message);
+        setFlowError(err instanceof TypeError ? 'Could not reach the local traffic service.' : err.message);
         // Preserve the selected source during outages and across the server cooldown.
         if (err.message.includes('once every 30 seconds')) refreshDelay = 31000;
         if (/rejected the key|TOMTOM_API_KEY|request limit reached/i.test(err.message)) {
@@ -810,6 +846,16 @@ export function App() {
       showToast('warning', 'Demo 8: Insufficient Blood Stock', 'AB- has only 5 simulated units — dispatch button is safely blocked.');
     }
   };
+
+  if (!inventory) {
+    return <Startup error={startupError} retry={() => {
+      if (isPages) window.location.reload();
+      else {
+        setStartupError('');
+        setAttempt(n => n + 1);
+      }
+    }} />;
+  }
 
   return (
     <div data-glass={glass} className="glass-app h-[100dvh] w-screen flex flex-col overflow-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">

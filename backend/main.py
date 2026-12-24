@@ -132,6 +132,7 @@ def health():
     return {
         "status": "ok",
         "project": "LifeLink",
+        "local_api_version": 2,
         "region": "Jammu City, Jammu and Kashmir, India",
         "nodes": len(g.nodes),
         "edges": len(g.edges),

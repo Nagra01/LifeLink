@@ -34,7 +34,7 @@ def main():
         "eduEdges": EDUCATIONAL_EDGES,
     }
     # Use a binary extension so a static host won't treat the file as HTTP gzip.
-    target = ROOT / "frontend" / "dist" / "jammu.bin"
+    target = ROOT / "frontend" / "dist-pages" / "jammu.bin"
     raw = json.dumps(payload, separators=(",", ":")).encode()
     target.write_bytes(gzip.compress(raw, compresslevel=8, mtime=0))
     print(f"Packaged {len(graph['edges']):,} road edges in {target.stat().st_size:,} bytes.")

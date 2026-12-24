@@ -41,7 +41,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-between">
         <div>
           <div className="text-sm font-semibold">Appearance Theme</div>
-          <div className="text-xs text-slate-500">Persisted automatically in browser localStorage.</div>
+          <div className="text-xs text-slate-500">Saved in this browser when storage is allowed.</div>
         </div>
         <button
           onClick={onToggleTheme}

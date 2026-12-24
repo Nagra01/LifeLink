@@ -13,7 +13,7 @@ interface InventoryPageProps {
 
 export const InventoryPage: React.FC<InventoryPageProps> = ({ inventory: network, onInventoryChange, hospitals, initialId }) => {
   const [facility, setFacility] = useState(initialId);
-  const inventory = network?.locations[facility];
+  const inventory = network?.locations?.[facility];
   const [draft, setDraft] = useState<Record<BloodGroup, number> | null>(null);
   const [threshold, setThreshold] = useState(10);
   const [saving, setSaving] = useState(false);

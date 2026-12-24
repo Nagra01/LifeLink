@@ -1,9 +1,8 @@
 """Exercise dispatch using the real Jammu graph, offline provider fixtures and isolated stock."""
-from io import BytesIO
 import json
 from pathlib import Path
 import sys
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -19,11 +18,30 @@ def test_provider_parsing():
                                            {"latitude": 32.71, "longitude": 74.81}]}}
     for extra, expected in [({}, 3), ({"roadClosure": True}, None), ({"confidence": 0.1}, None),
                             ({"currentSpeed": -2}, None), ({"coordinates": {}}, None)]:
-        response = BytesIO(json.dumps({"flowSegmentData": {**data, **extra}}).encode())
-        with patch.object(live_flow, "urlopen", return_value=response) as get:
-            result = live_flow.fetch_flow("test", (32.7, 74.8))
-            assert (result[1] if result else None) == expected
-            assert "point=32.700000%2C74.800000" in get.call_args.args[0]
+        connection = MagicMock()
+        response = connection.getresponse.return_value.__enter__.return_value
+        response.status = 200
+        response.read.return_value = json.dumps({"flowSegmentData": {**data, **extra}}).encode()
+        result = live_flow.fetch_flow(connection, "test", (32.7, 74.8))
+        assert (result.multiplier if result else None) == expected
+        assert "point=32.700000%2C74.800000" in connection.request.call_args.args[1]
+
+
+def test_connection_retry_and_safe_errors():
+    connection = MagicMock()
+    connection.sock = None
+    connection.connect.side_effect = [TimeoutError("private-key"), None]
+    response = connection.getresponse.return_value.__enter__.return_value
+    response.status = 401
+    with pytest.raises(live_flow.FlowError, match="rejected") as error:
+        live_flow.fetch_flow(connection, "private-key", (32.7, 74.8))
+    assert "private-key" not in str(error.value)
+    assert connection.connect.call_count == 2
+    assert connection.request.call_count == 1
+    connection.sock = object()
+    response.status = 429
+    with pytest.raises(live_flow.FlowError, match="request limit"):
+        live_flow.fetch_flow(connection, "private-key", (32.7, 74.8))
 
 
 @pytest.fixture(scope="module")
@@ -63,9 +81,10 @@ def test_traffic_isolation_and_expiry(client):
     service = state["flow"]
     assert client.post("/api/traffic/live", json=payload).status_code == 503
     shape = service.graph.edges[eid].attrs["geometry"]
-    with patch.object(service, "key", "private-key"), patch.object(live_flow, "fetch_flow", return_value=(shape, 5)):
+    with patch.object(service, "key", "private-key"), patch.object(live_flow, "fetch_flow", return_value=live_flow.Reading(shape, 10, 50)):
         response = client.post("/api/traffic/live", json=payload)
         assert "private-key" not in response.text
+        assert response.json()["speeds"][eid] == {"current_kmph": 10, "free_flow_kmph": 50}
         token = response.json()["traffic_id"]
         assert client.post("/api/traffic/live", json=payload).status_code == 503
     assert route(traffic_id=token)["eta_min"] > before["eta_min"]
@@ -101,3 +120,32 @@ def test_hospital_transfer_and_stock_guards(client):
     assert balances()["H06"] == 7
     assert client.post("/api/inventory/reset?facility_id=H06").is_success
     assert balances()["H06"] == before["H06"]
+
+
+def test_partial_outage_and_coverage_errors(client):
+    graph = state["graph"]
+    first = next(iter(graph.edges.values()))
+    second = next(e for e in graph.edges.values() if live_flow.midpoint(e) != live_flow.midpoint(first))
+    edges = [first, second]
+    ids = [edge.edge_id for edge in edges]
+    service = live_flow.LiveFlow(graph)
+    service.key = "test"
+    reading = live_flow.Reading(edges[0].attrs["geometry"], 25, 50)
+
+    def partial(connection, key, point):
+        if point == live_flow.midpoint(edges[0]):
+            return reading
+        raise live_flow.ProviderUnavailable()
+
+    with patch.object(live_flow, "fetch_flow", side_effect=partial):
+        result = service.sample(ids)
+        assert result["weights"][ids[0]] == 2
+        assert result["requested"] == 2 and result["samples"] == 1
+    service.next_request = 0
+    with patch.object(live_flow, "fetch_flow", side_effect=live_flow.ProviderUnavailable):
+        with pytest.raises(live_flow.FlowError, match="reach TomTom"):
+            service.sample(ids)
+    service.next_request = 0
+    with patch.object(live_flow, "fetch_flow", return_value=None):
+        with pytest.raises(live_flow.FlowError, match="no reliable readings"):
+            service.sample(ids)

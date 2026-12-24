@@ -18,9 +18,16 @@ engine.onerror = () => {
 export async function pagesRequest<T>(path: string, init?: RequestInit): Promise<T> {
   if (failed) throw new Error('Reload the page to restart the route engine.');
   const body = init?.body ? JSON.parse(init.body as string) : {};
+  const id = ++sequence;
+  const signal = init?.signal;
+  const cancel = () => {
+    pending.get(id)?.reject(new DOMException('Request cancelled', 'AbortError'));
+    pending.delete(id);
+  };
   return new Promise<T>((resolve, reject) => {
-    const id = ++sequence;
     pending.set(id, { resolve, reject });
+    if (signal?.aborted) return cancel();
+    signal?.addEventListener('abort', cancel, { once: true });
     engine.postMessage({ id, path, body, method: init?.method || 'GET' });
-  });
+  }).finally(() => signal?.removeEventListener('abort', cancel));
 }

@@ -17,6 +17,7 @@ import type {
 export interface TrafficSnapshot {
   traffic_id: string;
   weights: Record<string, number>;
+  speeds?: Record<string, { current_kmph: number; free_flow_kmph: number }>;
   samples: number;
   requested: number;
   expires_in: number;
@@ -53,22 +54,22 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  health: () =>
+  health: (signal?: AbortSignal) =>
     request<{ status: string; nodes: number; edges: number; traffic: TrafficStatus; blocked_edges: number }>(
-      '/health',
+      '/health', { signal },
     ),
 
-  getHospitals: () =>
+  getHospitals: (signal?: AbortSignal) =>
     request<{
       metadata: Record<string, string>;
       blood_bank: BloodBank;
       hospitals: Hospital[];
-    }>('/hospitals'),
+    }>('/hospitals', { signal }),
 
   getNetworkMetadata: () => request<Record<string, unknown>>('/network/metadata'),
 
-  getMajorRoads: () =>
-    request<{ count: number; roads: MajorRoad[]; blocked: BlockedRoad[] }>('/network/major-roads'),
+  getMajorRoads: (signal?: AbortSignal) =>
+    request<{ count: number; roads: MajorRoad[]; blocked: BlockedRoad[] }>('/network/major-roads', { signal }),
 
   liveTraffic: (edge_ids: string[]) =>
     request<TrafficSnapshot>('/traffic/live', {
@@ -76,11 +77,11 @@ export const api = {
       body: JSON.stringify({ edge_ids }),
     }),
 
-  getTrafficScenarios: () =>
+  getTrafficScenarios: (signal?: AbortSignal) =>
     request<{
       status: TrafficStatus;
       scenarios: { id: string; label: string; description: string }[];
-    }>('/traffic/scenarios'),
+    }>('/traffic/scenarios', { signal }),
 
   setTrafficScenario: (scenario: string, seed = 42) =>
     request<{ status: TrafficStatus; roads: MajorRoad[]; blocked: BlockedRoad[] }>('/traffic/scenario', {
@@ -198,7 +199,7 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  getInventory: () => request<InventorySnapshot>('/inventory'),
+  getInventory: (signal?: AbortSignal) => request<InventorySnapshot>('/inventory', { signal }),
 
   updateInventory: (groups: Record<BloodGroup, number>, low_stock_threshold?: number, facility_id = "B01") =>
     request<InventorySnapshot>('/inventory', {

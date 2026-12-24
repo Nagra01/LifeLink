@@ -192,7 +192,7 @@ export const DispatchPage: React.FC<DispatchPageProps> = ({
     );
   }, [hospitals, searchHosp]);
 
-  const pickup = inventory?.locations[supplierId];
+  const pickup = inventory?.locations?.[supplierId];
   const availUnits = pickup?.groups[bloodGroup] ?? 0;
   const stockError = !Number.isInteger(units) || units < 1 || units > 50
     ? 'Choose between 1 and 50 whole units.'
@@ -266,7 +266,7 @@ export const DispatchPage: React.FC<DispatchPageProps> = ({
 
         <div key={activeDelivery?.delivery_id || 'plan'} className="flex-1 overflow-y-auto thin-scroll px-5 py-4 space-y-4 text-xs">
           <DispatchSources sources={sources} active={!!activeDelivery}
-            covered={selectedRoute?.segments.filter(s => s.live).length ?? 0} />
+            segments={selectedRoute?.segments ?? []} />
           {activeDelivery && !vehicleSample && (
             <button onClick={onCancelDelivery} className="w-full rounded-lg bg-red-600 text-white font-semibold p-3">
               Cancel delivery and stop GPS
@@ -535,7 +535,7 @@ export const DispatchPage: React.FC<DispatchPageProps> = ({
                 </div>
               </div>
 
-              {bloodBank && destination && inventory && (
+              {bloodBank && destination && inventory && pickup && (
                 <SupplierPicker bank={bloodBank} hospitals={hospitals} recipient={destination}
                   inventory={inventory} supplierId={supplierId} onChoose={onSelectSupplier}
                   group={bloodGroup} units={units} gps={gpsEnabled} disabled={starting} />
@@ -875,6 +875,7 @@ export const DispatchPage: React.FC<DispatchPageProps> = ({
           onSelectHospital={onSelectHospital}
           gpsAccuracy={gpsEnabled ? fix?.accuracy : undefined}
           mixedTraffic={!!sources.flow}
+          liveSpeeds={sources.flow?.speeds}
           mapLayer={mapLayer}
           onChangeMapLayer={onChangeMapLayer}
           routes={routeResp?.routes || []}

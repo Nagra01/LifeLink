@@ -31,7 +31,7 @@ jobs:
       - run: npm run build:pages --prefix frontend
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: frontend/dist
+          path: frontend/dist-pages
 
   deploy:
     needs: build

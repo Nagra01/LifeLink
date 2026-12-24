@@ -21,11 +21,11 @@ def server(db):
     inventory_service.DB_PATH = Path(db)
     live_flow.configured_key = lambda: "offline-test"
 
-    def fixture(key, point):
+    def fixture(connection, key, point):
         graph = state["graph"]
         for edge in graph.edges.values():
             if live_flow.midpoint(edge) == point:
-                return edge.attrs["geometry"], 1.6
+                return live_flow.Reading(edge.attrs["geometry"], 25, 40)
         return None
 
     live_flow.fetch_flow = fixture
@@ -54,8 +54,21 @@ def run(folder):
         expect.set_options(timeout=45000)
         def button(name):
             return page.get_by_role("button", name=name, exact=True)
+        # An old backend and storage-denied browsers previously left the screen blank.
+        page.add_init_script("""Object.defineProperty(window, "localStorage", {
+          get() { throw new DOMException("Storage disabled", "SecurityError") }
+        });""")
+        page.route("**/api/inventory", lambda route: route.fulfill(
+            status=200, json={"blood_bank_id": "B01", "groups": {"O+": 40}, "items": []}))
         page.goto(BASE)
+        expect(page.get_by_text("outdated hospital stock", exact=False)).to_be_visible()
+        page.unroute("**/api/inventory")
+        button("Retry").click()
         start = button("Start Simulated Delivery")
+        expect(start).to_be_enabled()
+        button("Toggle theme").click()
+        button("Toggle theme").click()
+        print("Startup recovery and blocked storage passed", flush=True)
         expect(start).to_be_enabled()
         page.wait_for_timeout(600)
         page.screenshot(path=str(folder / "desktop.png"))
@@ -73,6 +86,8 @@ def run(folder):
         context.set_geolocation(dict(latitude=32.736008, longitude=74.854985, accuracy=850))
         expect(page.get_by_text("Approximate location", exact=False).first).to_be_visible()
         expect(page.get_by_text("segments on this route", exact=False).first).to_be_visible()
+        expect(page.get_by_text("25 km/h now", exact=True)).to_be_visible()
+        expect(page.get_by_text("40 km/h free flow", exact=False).first).to_be_visible()
         expect(button("Start with approximate GPS")).to_be_enabled()
         expect(button("Live traffic")).to_be_enabled()
         expect(page.locator(".ll-marker-vehicle")).to_have_count(1)

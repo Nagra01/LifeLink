@@ -1,20 +1,21 @@
 """Bounded TomTom Flow Segment sampling for an opt-in dispatch route."""
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from copy import copy
-from dataclasses import replace
+from dataclasses import dataclass, replace
+from http.client import HTTPSConnection, HTTPException
 import json
 import math
 import os
 from threading import Lock
 import time
-from urllib.error import HTTPError
 from urllib.parse import urlencode
-from urllib.request import urlopen
 from uuid import uuid4
 
 from services.graph_service import GraphService, ROOT
 
-URL = "https://api.tomtom.com/traffic/services/4/flowSegmentData/absolute/18/json"
+HOST = "api.tomtom.com"
+PATH = "/traffic/services/4/flowSegmentData/absolute/18/json"
 MAX_SAMPLES = 6
 TTL = 150
 
@@ -36,11 +37,48 @@ def configured_key():
     return ""
 
 
-def fetch_flow(key, point):
+@dataclass(frozen=True)
+class Reading:
+    shape: list[tuple[float, float]]
+    current: float
+    free: float
+
+    @property
+    def multiplier(self):
+        return round(min(6, max(1, self.free / max(1, self.current))), 2)
+
+
+class ProviderUnavailable(Exception):
+    """Temporary network or provider failure, distinct from no coverage."""
+
+
+def fetch_flow(connection, key, point):
     query = urlencode({"key": key, "point": "%.6f,%.6f" % point, "unit": "kmph"})
     try:
-        with urlopen(f"{URL}?{query}", timeout=5) as response:
-            flow = json.load(response)["flowSegmentData"]
+        if connection.sock is None:
+            # Retry a failed connection before sending any request or spending quota.
+            try:
+                connection.connect()
+            except OSError:
+                connection.close()
+                connection.connect()
+        connection.request("GET", f"{PATH}?{query}", headers={"Accept": "application/json"})
+        with connection.getresponse() as response:
+            status = response.status
+            raw = response.read()
+    except (OSError, HTTPException):
+        connection.close()
+        raise ProviderUnavailable() from None
+    if status in (401, 403):
+        raise FlowError("TomTom rejected the key. Check Traffic API access.")
+    if status == 429:
+        raise FlowError("TomTom request limit reached. Try again later.")
+    if status in (204, 404):
+        return None
+    if status != 200:
+        raise ProviderUnavailable()
+    try:
+        flow = json.loads(raw)["flowSegmentData"]
         free, current = float(flow["freeFlowSpeed"]), float(flow["currentSpeed"])
         confidence = float(flow["confidence"])
         if not (0 < free <= 300 and 0 <= current <= 300 and 0.4 <= confidence <= 1):
@@ -52,13 +90,8 @@ def fetch_flow(key, point):
                  for p in flow["coordinates"]["coordinate"]]
         if len(shape) < 2 or not all(-90 <= a <= 90 and -180 <= b <= 180 for a, b in shape):
             return None
-        return shape, round(min(6, max(1, free / max(1, current))), 2)
-    except HTTPError as exc:
-        if exc.code in (401, 403):
-            raise FlowError("TomTom rejected the key. Check Traffic API access.") from None
-        if exc.code == 429:
-            raise FlowError("TomTom request limit reached. Try again later.") from None
-    except (OSError, KeyError, ValueError, TypeError, OverflowError, AttributeError):
+        return Reading(shape, current, free)
+    except (KeyError, ValueError, TypeError, OverflowError, AttributeError):
         return None
 
 
@@ -96,7 +129,8 @@ class LiveFlow:
         if not self.key:
             raise FlowError("Set TOMTOM_API_KEY in the project .env and restart the backend.")
         edges = [self.graph.edges[e] for e in dict.fromkeys(edge_ids)
-                 if e in self.graph.edges and e not in self.graph.manual_overrides]
+                 if e in self.graph.edges and e not in self.graph.manual_overrides
+                 and e not in self.graph.blocked_edges]
         if not edges:
             raise FlowError("No eligible roads on this route.")
         with self.lock:
@@ -109,22 +143,42 @@ class LiveFlow:
         n = min(MAX_SAMPLES, len(edges))
         probes = [max(edges[i*len(edges)//n:(i+1)*len(edges)//n], key=lambda e: e.length_m)
                   for i in range(n)]
-        with ThreadPoolExecutor(max_workers=3) as pool:
-            results = list(pool.map(lambda e: fetch_flow(self.key, midpoint(e)), probes))
-        flows = [result for result in results if result]
-        weights = {}
+        # Keep TLS connections open across probes. A missing reading must not
+        # discard good samples from the rest of the route.
+        def sample_group(group):
+            readings = []
+            unavailable = False
+            with closing(HTTPSConnection(HOST, timeout=4)) as connection:
+                for edge in group:
+                    try:
+                        reading = fetch_flow(connection, self.key, midpoint(edge))
+                        if reading:
+                            readings.append(reading)
+                    except ProviderUnavailable:
+                        unavailable = True
+            return readings, unavailable
+
+        workers = min(3, n)
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            batches = list(pool.map(sample_group, [probes[i::workers] for i in range(workers)]))
+        flows = [reading for readings, _ in batches for reading in readings]
+        if not flows and any(failed for _, failed in batches):
+            raise FlowError("Could not reach TomTom. Check the internet connection and try again.")
+
+        weights, speeds = {}, {}
         for edge in edges:
-            distance, mult = min(((match_distance(edge, shape), m) for shape, m in flows),
-                                 default=(math.inf, 1))
+            distance, flow = min(((match_distance(edge, f.shape), f) for f in flows),
+                                 key=lambda pair: pair[0], default=(math.inf, None))
             if distance <= 22:
-                weights[edge.edge_id] = mult
+                weights[edge.edge_id] = flow.multiplier
+                speeds[edge.edge_id] = {"current_kmph": flow.current, "free_flow_kmph": flow.free}
         if not weights:
-            raise FlowError("No reliable TomTom match for this route. Check coverage or connectivity.")
+            raise FlowError("TomTom returned no reliable readings for roads on this route.")
         token = uuid4().hex
         with self.lock:
             self.snapshots = {k: v for k, v in self.snapshots.items() if v[0] > time.monotonic()}
             self.snapshots[token] = (time.monotonic() + TTL, weights)
-        return {"traffic_id": token, "weights": weights, "samples": len(flows),
+        return {"traffic_id": token, "weights": weights, "speeds": speeds, "samples": len(flows),
                 "requested": n, "expires_in": TTL}
 
     def graph_for(self, token):

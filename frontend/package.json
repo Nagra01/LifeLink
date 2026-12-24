@@ -5,11 +5,11 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --port 5173",
+    "dev": "python ../scripts/start_local.py",
     "build": "tsc && vite build",
-    "build:pages": "tsc && vite build --mode pages --base /LifeLink/ && python ../scripts/build_pages.py",
-    "preview:pages": "vite preview --base /LifeLink/ --port 4173",
-    "preview": "vite preview --port 4173"
+    "build:pages": "tsc && vite build --mode pages --base /LifeLink/ --outDir dist-pages && python ../scripts/build_pages.py",
+    "preview:pages": "vite preview --base /LifeLink/ --outDir dist-pages --strictPort --port 4173",
+    "preview": "npm run build && python ../scripts/start_local.py --preview"
   },
   "dependencies": {
     "framer-motion": "^11.15.0",

@@ -53,7 +53,7 @@ The guided scenarios and network benchmarks use GMC as a common starting point. 
 
 ## GitHub Pages and local features
 
-**GitHub Pages is the only public deployment.** The [Pages workflow](.github/workflows/pages.yml) builds the React app and packages the road graph on pushes to `main`. It publishes only `frontend/dist` under `/LifeLink/`. A Web Worker calculates routes in each visitor’s browser. No Python server or traffic key is deployed.
+**GitHub Pages is the only public deployment.** The [Pages workflow](.github/workflows/pages.yml) builds the React app and packages the road graph on pushes to `main`. It publishes only `frontend/dist-pages` under `/LifeLink/`. A Web Worker calculates routes in each visitor’s browser. No Python server or traffic key is deployed.
 
 | Feature | GitHub Pages | Local app |
 | --- | --- | --- |
@@ -85,25 +85,36 @@ Open [localhost on port 4173](http://localhost:4173/LifeLink/). The [packaging s
 
 ### Run the local FastAPI app
 
-On Windows, run `setup.bat` once, then `start.bat`. For manual setup, create a virtual environment from the repository root.
+On Windows, run `setup.bat` once, then `start.bat`. The launcher waits for the API before opening [LifeLink on localhost](http://localhost:5173/). Keep the terminal open while using the app. Press Ctrl+C to stop it.
+
+For manual setup, run these commands from the repository root. The launcher detects the virtual environment automatically.
 
 ```sh
 python -m venv backend/.venv
-# Windows PowerShell
-.\backend\.venv\Scripts\Activate.ps1
-# macOS or Linux shells
-# source backend/.venv/bin/activate
-python -m pip install -r backend/requirements.txt
-python -m uvicorn main:app --app-dir backend --host 127.0.0.1 --port 8000
+# Windows
+backend\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
+# macOS and Linux
+# backend/.venv/bin/python -m pip install -r backend/requirements.txt
+npm ci --prefix frontend
+npm run dev --prefix frontend
 ```
 
-In a second terminal, run `npm ci --prefix frontend` and `npm run dev --prefix frontend`. Open [the local app](http://localhost:5173/) or [the API reference](http://127.0.0.1:8000/docs).
+The [local launcher](scripts/start_local.py) starts FastAPI on loopback and Vite on port 5173. It reuses a compatible API on port 8000. If another service owns that port, the launcher picks a free one and configures Vite automatically. The terminal shows the API address. Append `/docs` for the API reference.
 
-**Optional local traffic.** Set `TOMTOM_API_KEY` in the server environment or the ignored root `.env` file using [the example](.env.example). Restart FastAPI and select **Live traffic**. The backend samples up to six road locations per refresh. Unmatched roads retain simulated conditions. Keep the key out of client code, `VITE_*` variables, repository files and Pages build artifacts.
+For a local production preview, run `npm run preview --prefix frontend` and open [localhost on port 4173](http://localhost:4173/). Local assets go into `frontend/dist`. The Pages preview has its own output directory and URL.
+
+### Local TomTom traffic
+
+1. Put `TOMTOM_API_KEY` in the server environment or the ignored root `.env` file using [the example](.env.example). Restart the local server after changing the key. Keep it out of `VITE_*` variables, GitHub and browser code.
+2. In **Dispatch**, choose either location mode, select a hospital and click **Live traffic**. The backend sends up to six road midpoints to TomTom per refresh. The sample locations come from the selected road segments.
+3. The panel shows the number of matched segments and a sample road’s current and free-flow speeds. Click a road on the map to inspect its speed. Unmatched roads retain simulated traffic. Manual edits take precedence.
+4. Live traffic refreshes every 90 seconds while the route is active. Provider quotas may apply. Switch **Traffic** back to **Simulated** to stop sampling.
+
+If startup reports outdated stock data, close old LifeLink terminals, start the current version and click **Retry**. If traffic is unavailable, the message distinguishes a connection problem, key or quota error, and missing coverage. The GitHub Pages demo always uses simulated traffic.
 
 ### Tests and code guide
 
-Run `python -m pytest -q backend/tests` with the backend environment active. The suite covers routing, GPS range checks, mocked traffic responses and hospital stock transfers. Run `npm run build:pages --prefix frontend` to type-check the interface and build the public app.
+Run `python -m pytest -q backend/tests` with the backend environment active. The suite covers routing, GPS range checks, mocked traffic responses and hospital stock transfers. After a local build, `python scripts/check_dispatch.py` runs Chrome checks with Playwright, isolated stock and a simulated TomTom provider. Run `npm run build:pages --prefix frontend` to type-check the interface and build the public app.
 
 | Source | Purpose |
 | --- | --- |

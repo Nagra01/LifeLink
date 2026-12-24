@@ -32,11 +32,13 @@ import type {
   ResilienceSegment,
   RouteData,
 } from '../types';
+import type { TrafficSnapshot } from '../services/api';
 import { MODE_META, trafficColor, trafficLabel, formatDistance } from '../utils/geo';
 
 interface JammuMapProps {
   gpsAccuracy?: number;
   mixedTraffic?: boolean;
+  liveSpeeds?: TrafficSnapshot['speeds'];
   supplierId?: string;
   bloodBank: BloodBank | null;
   hospitals: Hospital[];
@@ -231,7 +233,7 @@ export const JammuMap: React.FC<JammuMapProps> = ({
   jammuTraceCoords,
   jammuSettledPoints,
   showControls = true,
-  gpsAccuracy, mixedTraffic,
+  gpsAccuracy, mixedTraffic, liveSpeeds,
 }) => {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -241,6 +243,8 @@ export const JammuMap: React.FC<JammuMapProps> = ({
   const [busyEdge, setBusyEdge] = useState(false);
 
   const primaryRoute = activeRouteOverride || routes[selectedRouteIndex] || null;
+  const roadReading = selectedRoad && !selectedRoad.blocked && !selectedRoad.manual_override
+    ? liveSpeeds?.[selectedRoad.edge_id] : undefined;
   const fitCoords = useMemo<[number, number][]>(() => {
     if (primaryRoute?.geometry?.length) return primaryRoute.geometry;
     if (jammuTraceCoords?.length) return jammuTraceCoords;
@@ -739,8 +743,8 @@ export const JammuMap: React.FC<JammuMapProps> = ({
               <div className="font-mono font-semibold tabular-nums">{formatDistance(selectedRoad.length_m)}</div>
             </div>
             <div className="rounded-md bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-1.5">
-              <div className="text-[10px] text-slate-500">Speed*</div>
-              <div className="font-mono font-semibold tabular-nums">{selectedRoad.speed_kmph} km/h</div>
+              <div className="text-[10px] text-slate-500">{roadReading ? 'TomTom now' : 'Base speed'}</div>
+              <div className="font-mono font-semibold tabular-nums">{roadReading?.current_kmph ?? selectedRoad.speed_kmph} km/h</div>
             </div>
             <div className="rounded-md bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 p-1.5">
               <div className="text-[10px] text-slate-500">Traffic</div>
@@ -769,7 +773,7 @@ export const JammuMap: React.FC<JammuMapProps> = ({
                     disabled={busyEdge}
                     onClick={async () => {
                       await handleRoadAction(selectedRoad.edge_id, { traffic_multiplier: opt.v });
-                      setSelectedRoad({ ...selectedRoad, traffic_multiplier: opt.v });
+                      setSelectedRoad({ ...selectedRoad, traffic_multiplier: opt.v, manual_override: true });
                     }}
                     className={`py-1 rounded text-[10px] font-mono font-medium text-white btn-press ${opt.c} ${
                       Math.abs(selectedRoad.traffic_multiplier - opt.v) < 0.08 ? 'ring-2 ring-offset-1 ring-slate-900 dark:ring-white' : 'opacity-80 hover:opacity-100'

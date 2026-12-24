@@ -1,5 +1,6 @@
 import { isPages } from '../deployment';
 import { LocateFixed, Radio, Route, TrafficCone, RefreshCw } from 'lucide-react';
+import type { RouteSegment } from '../types';
 import type { TrafficSnapshot } from '../services/api';
 import { isApproximate, type Fix } from '../services/gps';
 
@@ -18,11 +19,14 @@ export interface DispatchSourcesProps {
   starting: boolean;
 }
 
-export function DispatchSources({ sources, active, covered }: {
-  sources: DispatchSourcesProps; active: boolean; covered: number;
+export function DispatchSources({ sources, active, segments }: {
+  sources: DispatchSourcesProps; active: boolean; segments: RouteSegment[];
 }) {
   const { gpsEnabled, fix, gpsError, flow, liveTraffic, flowBusy, flowError, starting } = sources;
   const approximate = isApproximate(fix);
+  const liveSegments = segments.filter(s => s.live && flow?.weights[s.edge_id] !== undefined);
+  const sample = liveSegments.find(s => flow?.speeds?.[s.edge_id]);
+  const speed = sample && flow?.speeds?.[sample.edge_id];
   return (
     <section aria-label="Data sources" className="space-y-2">
       <div className="source-row">
@@ -73,10 +77,20 @@ export function DispatchSources({ sources, active, covered }: {
       </div>}
       {liveTraffic && !flowError && <div role="status" className="source-info">
         {!sources.trafficReady ? 'Live traffic selected. Waiting for a route before contacting TomTom.'
-          : flow ? <>TomTom · {covered} segments on this route · {new Date(flow.updated).toLocaleTimeString()}</>
           : flowBusy ? 'Checking route segments with TomTom…'
+          : flow ? <>TomTom · {liveSegments.length} segments on this route · {new Date(flow.updated).toLocaleTimeString()}</>
           : 'Live traffic selected. Waiting for the next allowed refresh.'}
-        <div>{flow ? 'Samples every 90 s. Other roads use simulation.' : 'Traffic stays simulated until readings arrive.'}</div>
+        {!flowBusy && speed && sample && (
+          <div className="my-1 rounded-lg bg-white/60 dark:bg-black/20 px-2 py-1.5">
+            <div className="font-semibold truncate" title={sample.name}>{sample.name}</div>
+            <div className="tabular-nums">
+              <strong>{speed.current_kmph} km/h now</strong> · {speed.free_flow_kmph} km/h free flow
+            </div>
+          </div>
+        )}
+        <div>{flow
+          ? 'Updates every 90 s. Unmatched roads use simulation.'
+          : 'Traffic stays simulated until readings arrive.'}</div>
       </div>}
     </section>
   );

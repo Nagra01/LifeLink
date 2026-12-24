@@ -1,5 +1,6 @@
 node_modules/
 frontend/dist/
+frontend/dist-pages/
 __pycache__/
 *.pyc
 backend/.venv/
