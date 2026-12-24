@@ -1,9 +1,12 @@
+import { isPages } from '../deployment';
 import React from 'react';
 import { Sun, Moon, RotateCcw } from 'lucide-react';
 
 interface SettingsPageProps {
   trafficConfigured: boolean;
   dark: boolean;
+  glass: boolean;
+  onToggleGlass: () => void;
   onToggleTheme: () => void;
   alpha: number;
   onChangeAlpha: (a: number) => void;
@@ -15,7 +18,7 @@ interface SettingsPageProps {
 }
 
 export const SettingsPage: React.FC<SettingsPageProps> = ({
-  dark,
+  dark, glass, onToggleGlass,
   trafficConfigured,
   onToggleTheme,
   alpha,
@@ -49,14 +52,24 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </button>
       </div>
 
+      <section className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-semibold">Liquid Glass</h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Frosted panels and soft highlights in light and dark mode.</p>
+        </div>
+        <button className="glass-switch" role="switch" aria-checked={glass} aria-label="Liquid Glass" onClick={onToggleGlass}><span /></button>
+      </section>
+
       <section className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2 text-xs leading-relaxed">
         <div className="flex justify-between items-center gap-2">
           <h2 className="font-semibold text-sm">Dispatch data sources</h2>
-          <span className="source-info">{trafficConfigured ? 'TomTom key configured' : 'TomTom key missing'}</span>
+          <span className="source-info">{isPages ? 'GitHub Pages' : trafficConfigured ? 'TomTom key configured' : 'TomTom key missing'}</span>
         </div>
         <p>Live GPS tracks this browser while the page stays open. Use localhost or HTTPS and allow location. The route starts at a nearby Jammu junction.</p>
-        <p>Live traffic sends up to six road locations to TomTom every 90 seconds. Roads without matches use the simulation. Provider charges may apply.</p>
-        {!trafficConfigured && <p>Add <code>TOMTOM_API_KEY</code> to the project <code>.env</code> file, restart the backend and reload the page.</p>}
+        {isPages ? (
+          <p>Routing runs in this tab. Traffic is simulated. Reloading resets inventory, road changes and delivery history. Map providers receive tile requests for the area in view.</p>
+        ) : <p>Live traffic sends up to six road locations to TomTom every 90 seconds. Roads without matches use the simulation. Provider charges may apply.</p>}
+        {!isPages && !trafficConfigured && <p>Add <code>TOMTOM_API_KEY</code> to the project <code>.env</code> file, restart the backend and reload the page.</p>}
       </section>
 
       <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-3 text-xs">

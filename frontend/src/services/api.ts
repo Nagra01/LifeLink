@@ -23,6 +23,7 @@ export interface TrafficSnapshot {
 }
 
 interface DispatchOptions {
+  supplier_id?: string;
   origin?: { lat: number; lon: number };
   traffic_id?: string;
 }
@@ -30,6 +31,10 @@ interface DispatchOptions {
 const BASE = '/api';
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  if (import.meta.env.MODE === 'pages') {
+    const { pagesRequest } = await import('./pages');
+    return pagesRequest<T>(path, init);
+  }
   const res = await fetch(`${BASE}${path}`, {
     headers: { 'Content-Type': 'application/json' },
     ...init,
@@ -195,13 +200,13 @@ export const api = {
 
   getInventory: () => request<InventorySnapshot>('/inventory'),
 
-  updateInventory: (groups: Record<BloodGroup, number>, low_stock_threshold?: number) =>
+  updateInventory: (groups: Record<BloodGroup, number>, low_stock_threshold?: number, facility_id = "B01") =>
     request<InventorySnapshot>('/inventory', {
       method: 'PUT',
-      body: JSON.stringify({ groups, low_stock_threshold }),
+      body: JSON.stringify({ groups, low_stock_threshold, facility_id }),
     }),
 
-  resetInventory: () => request<InventorySnapshot>('/inventory/reset', { method: 'POST' }),
+  resetInventory: (id = "B01") => request<InventorySnapshot>("/inventory/reset?facility_id=" + encodeURIComponent(id), { method: 'POST' }),
 
   startDelivery: (payload: DispatchOptions & {
     hospital_id: string;

@@ -1,92 +1,122 @@
-# LifeLink — Intelligent Blood Delivery and Resilient Route Optimisation System
+# LifeLink
 
-*Every Drop Matters. Every Minute Counts.*
+**Blood delivery and resilient route optimisation in Jammu, India**
 
-An academic B.Tech Data Structures & Algorithms prototype for Jammu City, Jammu and Kashmir, India.
+[Open the GitHub Pages demo](https://nagra01.github.io/LifeLink/) · [Deployment history](https://github.com/Nagra01/LifeLink/actions/workflows/pages.yml) · [Project licence](LICENSE) · [Data credits](data/LICENSE.md)
 
-[GPL-3.0-only](LICENSE) · [OpenStreetMap data and attribution](data/LICENSE.md) · [Setup](#4-quick-start-windows)
+LifeLink is an academic simulator for exploring how a delivery route changes when a hospital needs blood, a road closes, or the nearest supplier runs short. It runs Dijkstra’s algorithm on a Jammu street network with **24,776 nodes and 60,107 directed edges**. The map connects **15 receiving hospitals** and **GMC Blood Bank**.
 
----
+> [!IMPORTANT]
+> All inventory, supplier relationships, deadlines and deliveries are fictional simulation inputs. LifeLink cannot verify clinical suitability, actual availability or hospital agreements. Never use it for emergency dispatch, transfusion decisions or medical transportation.
 
-## 1. Overview & Problem Statement
-Transporting blood from a central blood bank to hospitals suffers delays from urban congestion, road blockages, speed breakers, and poor road surfaces. Conventional shortest-distance routing ignores these factors and frequently misses emergency deadlines.
+## Try a hospital transfer
 
-**LifeLink** models the **actual OpenStreetMap road network of Jammu City** (`24,776` intersections, `60,107` directed road segments) as a weighted directed multigraph and computes optimal, alternative, and resilient blood delivery routes using a **custom, from-scratch Dijkstra's Algorithm**.
+1. In **Dispatch**, leave location on **Simulated**. Choose **H12 — SDDM Hospital** as the receiving hospital and request **2 units of O+**.
+2. Under **Supply from**, select **H03 — Government Hospital, Gandhi Nagar**. The list shows the available units for that group at each location. **Nearest** picks the closest stocked supplier by straight-line distance to the recipient.
+3. Click **Compare** to see how the three route preferences affect distance, ETA and road quality. Change the traffic scenario to **Evening Rush Hour** and calculate again.
+4. Choose **Start Simulated Delivery**. Use **50x** to speed up the trip or **Block Road** to test a detour.
+5. Check **Stock** at both locations and review **History**. Starting reserves units at H03. Cancelling restores them. Completing the trip credits H12, which can then supply another hospital.
 
-## 2. Three Core USPs
-1. **USP 1 — Blood-Sensitive Route Optimisation:** Multi-parameter edge weight `W = T + αR + βS` balancing traffic-adjusted travel time (`T`), distance-scaled simulated road roughness (`R`), and simulated speed breakers (`S`). Adjustable `α` and `β` controls let students demonstrate genuine trade-offs honestly.
-2. **USP 2 — Emergency Deadline-Aware Delivery:** Live countdown, time buffer (`Remaining Deadline − Remaining ETA`), `ON TRACK / AT RISK / DELAYED` classification, and automatic advisories when switching from Blood-Sensitive to Fastest Delivery saves a critical deadline.
-3. **USP 3 — Route Resilience Analysis:** Deterministic hypothetical road-failure sensitivity scan that temporarily removes individual road segments along the primary route, re-runs custom Dijkstra, measures percentage delay, and visualizes critical roads & backup detours directly on the map.
+The **Liquid Glass** appearance is enabled by default. **Settings** lets you switch to solid panels or change between light and dark mode. Appearance preferences stay in the browser.
 
-## 3. Technology Stack
-- **Frontend:** React 18, TypeScript, Vite, Tailwind CSS, Leaflet.js / React Leaflet, Recharts, Lucide React
-- **Backend:** Python 3.10+, FastAPI, Uvicorn, Pydantic, SQLite (simulated inventory persistence)
-- **Geospatial Data:** © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), cached JSON graph under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The preparation script can also generate GraphML.
-- **Algorithms (From Scratch):** Custom Binary Min-Heap Dijkstra (`heapq`), Yen's K-Shortest Loopless Paths, Graph Resilience Analyzer
+## How the supply network works
 
-## 4. Quick Start (Windows)
-Install Python 3.10+ and Node.js 22 LTS or newer with npm. Clone the repository and open its root folder.
+Every mapped hospital can request its exact blood group from **any other mapped hospital or GMC** with enough simulated stock. Each location has its own counts for eight blood groups. A transfer must come from one facility, and the recipient cannot supply itself. The nearest shortcut does not account for road closures or driving time. Check the route preview before starting.
 
-```powershell
-git clone https://github.com/Nagra01/LifeLink.git
-cd LifeLink
+| Simulation role | Locations | What it means in LifeLink |
+| --- | --- | --- |
+| Mother bank | B01 GMC, H01 SMGS, H03 Gandhi Nagar, H05 ASCOMS | Larger starting inventories |
+| Storage centre | H02 Super Speciality, H04 Sarwal, H13 JK Medicity | Smaller inventories with suggested replenishment links |
+| Hospital | H06–H12, H14, H15 | Can request blood and transfer available stock |
+
+The suggestions in [the stock fixture](data/inventory.json) are optional. For example, H02 lists GMC and SMGS, and H12 lists Gandhi Nagar and ASCOMS. The existing [15 mapped destinations](data/hospitals.json) are preserved. H06–H09 refer to Bee Enn, Maxx Lyfe, Rajiv Gandhi and National Hospital. No unverified location has been added as a pickup point.
+
+## Routing and analysis
+
+The routing engine keeps a directed adjacency list and a binary min-heap. It skips closed edges and uses non-negative costs. The primary path minimises the sum of the selected cost over all its road segments.
+
+| Preference | Cost per segment |
+| --- | --- |
+| **Shortest** | Road length in metres |
+| **Fastest** | Estimated free-flow minutes multiplied by the traffic factor |
+| **Blood-sensitive** | Traffic-adjusted minutes plus `α × roughness exposure + β × speed breakers` |
+
+Roughness exposure is distance in kilometres multiplied by the simulated roughness score divided by 10. The default penalties are **α = 1.5** and **β = 0.3**. They illustrate a trade-off between time and road quality and have no clinical interpretation. The displayed ETA excludes these penalties.
+
+- **Dispatch** offers up to three routes. The browser uses a bounded Yen-style search, sampling up to 32 spur points per pass and filtering heavily overlapping alternatives. Some destinations have fewer distinct options.
+- **Lab** steps through the priority queue, settled nodes and path reconstruction on a 12-node teaching graph or the Jammu network.
+- **Analytics** compares the three preferences across all 15 destinations and exports results as CSV.
+- **Resilience** temporarily removes road segments and measures delays or loss of connectivity.
+- **About** shows each facility’s map reference and distance to its routing junction.
+
+The guided scenarios and network benchmarks use GMC as a common starting point. Individual dispatches use the chosen supplier, or the device position when Live GPS is on.
+
+## GitHub Pages and local features
+
+**GitHub Pages is the only public deployment.** The [Pages workflow](.github/workflows/pages.yml) builds the React app and packages the road graph on pushes to `main`. It publishes only `frontend/dist` under `/LifeLink/`. A Web Worker calculates routes in each visitor’s browser. No Python server or traffic key is deployed.
+
+| Feature | GitHub Pages | Local app |
+| --- | --- | --- |
+| Routing | JavaScript Web Worker | Python and FastAPI |
+| Location | Simulated or Live GPS | Simulated or Live GPS |
+| Traffic | Ten simulated scenarios | Same scenarios plus optional TomTom samples |
+| Inventory and history | Separate for each tab, reset on reload | SQLite inventory and server-session history |
+| External resources | Map tiles and fonts | Map tiles, fonts and optional TomTom traffic |
+
+**Live GPS** requires browser permission and a recent position near the Jammu network. On Pages, the app processes coordinates in the tab. Locally, the browser sends them to FastAPI. GPS represents the vehicle after pickup. The selected supplier still owns the reserved stock. If you are outside Jammu, use **Simulated** to explore the network.
+
+Map providers receive tile requests for the area in view. Road geometry comes from a fixed OpenStreetMap snapshot. Most speed limits are estimates. Congestion, surface quality, speed breakers and closures are simulated on Pages. Travel times can differ across the browser and Python implementations.
+
+## Development for authorised users
+
+Use Node.js 22, npm and Python 3.12. The prepared network is included. A current browser with Web Workers and gzip decompression support is required for the Pages build.
+
+### Preview the Pages build
+
+Run these commands from the repository root with Python available as `python`.
+
+```sh
+npm ci --prefix frontend
+npm run build:pages --prefix frontend
+npm run preview:pages --prefix frontend
 ```
 
-Simulation runs without a TomTom key. Keep local credentials in the ignored `.env` file. Never add a real key to `.env.example`, frontend code, screenshots or issues.
+Open [localhost on port 4173](http://localhost:4173/LifeLink/). The [packaging script](scripts/build_pages.py) reads the checked-in JSON and simulation constants using the Python standard library. It creates a compressed `jammu.bin` file for the worker. Opening the HTML directly from disk bypasses the required HTTP paths.
 
-### Option A: One-Click Scripts
-1. Run `setup.bat` once to install Python and Node dependencies (cached Jammu graph is already included).
-2. Double-click `start.bat` to launch both servers and open `http://localhost:5173`.
+### Run the local FastAPI app
 
-### Option B: Manual Commands
-```powershell
-# Terminal 1, from the repository root
-python -m venv backend\.venv
-backend\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
-backend\.venv\Scripts\python.exe -m uvicorn main:app --app-dir backend --host 127.0.0.1 --port 8000
+On Windows, run `setup.bat` once, then `start.bat`. For manual setup, create a virtual environment from the repository root.
 
-# Terminal 2, from the repository root
-npm --prefix frontend ci
-npm --prefix frontend run dev
+```sh
+python -m venv backend/.venv
+# Windows PowerShell
+.\backend\.venv\Scripts\Activate.ps1
+# macOS or Linux shells
+# source backend/.venv/bin/activate
+python -m pip install -r backend/requirements.txt
+python -m uvicorn main:app --app-dir backend --host 127.0.0.1 --port 8000
 ```
 
-### Optional live sources
+In a second terminal, run `npm ci --prefix frontend` and `npm run dev --prefix frontend`. Open [the local app](http://localhost:5173/) or [the API reference](http://127.0.0.1:8000/docs).
 
-Open Dispatch on localhost or HTTPS. Both sources default to simulation.
+**Optional local traffic.** Set `TOMTOM_API_KEY` in the server environment or the ignored root `.env` file using [the example](.env.example). Restart FastAPI and select **Live traffic**. The backend samples up to six road locations per refresh. Unmatched roads retain simulated conditions. Keep the key out of client code, `VITE_*` variables, repository files and Pages build artifacts.
 
-- **Live GPS** uses the location of the device running this browser. Grant location access and keep the page open. The marker shows the device fix with its accuracy circle. Dispatch routes from the nearest Jammu junction within 350 m. A device outside the graph can still use simulation. Switch back before starting, or cancel an active GPS trip to stop tracking. Live progress uses location, not the speed control. Confirm arrival near the destination.
-- **Live traffic** works with either vehicle mode. Set `TOMTOM_API_KEY` in the server environment or copy `.env.example` to `.env` in the project root and fill the empty key. Restart the backend and reload the page. Use a key with [TomTom Traffic API access](https://docs.tomtom.com/traffic-api/documentation/tomtom-maps/v1/traffic-flow/flow-segment-data). Keep the key on the backend.
-- Select live traffic before or after choosing GPS. The first request waits for a route. Each refresh sends up to six sampled road points to TomTom, initially and every 90 seconds while enabled. Provider quotas and charges may apply. Matched edges use traffic speed ratios in dispatch routing and ETA. Other edges use the selected simulation. Changing origin mode or hospital clears old readings and requests new ones after the 30-second rate limit. The map's Traffic button only controls the overlay.
-- **Privacy** The browser sends fixes to the local backend for route calculations. The app does not save a GPS track. Map providers receive tile requests. Traffic queries use road coordinates and do not include blood group or inventory. This is a foreground academic prototype with simulated inventory, not an emergency service.
+### Tests and code guide
 
-## 5. Geographical Data Preparation (Optional Refresh)
-The Jammu road network is already downloaded and cached in `data/network/`. To refresh from OpenStreetMap:
-```powershell
-python scripts\download_network.py --force
-python scripts\prepare_graph.py
-```
+Run `python -m pytest -q backend/tests` with the backend environment active. The suite covers routing, GPS range checks, mocked traffic responses and hospital stock transfers. Run `npm run build:pages --prefix frontend` to type-check the interface and build the public app.
 
-## 6. Running Automated Tests
-```powershell
-python backend\tests\run_all.py
-```
-Compares custom Dijkstra results against NetworkX *solely inside the test suite*, verifies Yen's K-shortest paths, edge cases (negative weights, parallel edges, zero weights, blocked edges, disconnected graphs), inventory reservation lifecycle, and FastAPI endpoint integration.
+| Source | Purpose |
+| --- | --- |
+| [Browser routing](frontend/src/services/graph.js) and [worker](frontend/src/services/runtime.js) | Pages routing, traffic, stock and session state |
+| [React screens](frontend/src/pages) and [components](frontend/src/components) | Map, dispatch, analysis and settings |
+| [Python algorithms](backend/algorithms) and [services](backend/services) | Local routing, live traffic adapter and inventory |
+| [Network metadata](data/network/metadata.json) and [data sources](docs/DATA_SOURCES.md) | Geographic coverage, preparation and assumptions |
+| [Algorithm notes](docs/ALGORITHM_EXPLANATION.md) | Weight formulas and routing concepts |
 
-For the GPS and traffic regression suite run `backend\.venv\Scripts\python.exe -m pytest -q backend/tests`. To check desktop and mobile in Chrome with emulated GPS and offline traffic fixtures, build with `npm --prefix frontend run build` and run `python scripts/check_dispatch.py` on Windows with Playwright installed.
+## Licence and attribution
 
-## 7. Data Integrity Disclaimer
-> *Academic simulation using geographical road data and simulated operational conditions. Not intended for real emergency dispatch or clinical decision-making.*
+**Copyright © 2026 Nishkarsh Singh Nagra. All rights reserved.**
 
-- **Real:** Jammu OSM road graph, geometries, lengths, one-way restrictions, verified B01 + 15 hospital coordinates.
-- **Simulated by default:** Traffic and vehicle motion. Roughness, speed breakers, manual closures, inventory and deadlines remain simulated.
-- **Calculated:** Dijkstra paths, Yen's alternatives, resilience delays, runtime benchmarks.
+The [LifeLink Proprietary Software License](LICENSE) governs the original project materials. Public access does not grant general permission to use, modify, redistribute or host them. The licence preserves applicable statutory rights, GitHub platform permissions and rights validly granted under earlier licences. Contact [Nishkarsh Singh Nagra](https://github.com/Nagra01) for written permission.
 
-See [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md), [docs/ALGORITHM_EXPLANATION.md](docs/ALGORITHM_EXPLANATION.md), and [docs/VIVA_QUESTIONS.md](docs/VIVA_QUESTIONS.md) for complete academic reference material.
-
-## 8. License
-
-Copyright © 2026 Nagra01 and LifeLink contributors.
-
-LifeLink's original software and documentation are licensed under the [GNU General Public License, version 3 only](LICENSE) (`GPL-3.0-only`). The software comes without warranty.
-
-The included Jammu road and facility databases are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) and licensed separately under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). See [data licensing details](data/LICENSE.md). Third-party dependencies retain their respective licenses.
+Road and facility databases are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). See [data licensing](data/LICENSE.md) for scope and attribution. Map tiles, third-party packages and external services retain their respective terms.

@@ -1,3 +1,4 @@
+import { isPages } from '../deployment';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Play,
@@ -161,7 +162,7 @@ export const AlgorithmLabPage: React.FC<AlgorithmLabPageProps> = ({
             Algorithm Lab — Custom Dijkstra Visualiser
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Executes our scratch-built binary Min-Heap Dijkstra engine (<code className="font-mono">backend/algorithms/dijkstra.py</code>). Space = Play/Pause, Arrows = Step, R = Reset.
+            Executes our scratch-built binary Min-Heap Dijkstra engine (<code className="font-mono">{isPages ? 'frontend/src/services/graph.js' : 'backend/algorithms/dijkstra.py'}</code>). Space = Play/Pause, Arrows = Step, R = Reset.
           </p>
         </div>
 

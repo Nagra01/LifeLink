@@ -1,3 +1,4 @@
+import { isPages } from '../deployment';
 import React, { useEffect, useState } from 'react';
 import { History, Clock, Lock } from 'lucide-react';
 import { api } from '../services/api';
@@ -27,7 +28,7 @@ export const HistoryPage: React.FC = () => {
             Delivery History (Preview)
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Permanent database logging is intentionally out of scope for this academic prototype. Below are completed runs from your current session plus clearly labelled sample records.
+            {isPages ? 'Completed deliveries appear here until you reload or close this tab.' : 'Completed runs from your current session appear alongside labelled sample records.'}
           </p>
         </div>
       </div>
@@ -38,7 +39,7 @@ export const HistoryPage: React.FC = () => {
             <thead className="bg-slate-50 dark:bg-slate-800/60 text-slate-500">
               <tr>
                 <th className="text-left px-3 py-2">Delivery ID</th>
-                <th className="text-left px-3 py-2">Hospital</th>
+                <th className="text-left px-3 py-2">Supplier → Hospital</th>
                 <th className="text-center px-2 py-2">Blood</th>
                 <th className="text-center px-2 py-2">Priority</th>
                 <th className="text-left px-2 py-2">Route Mode</th>
@@ -53,7 +54,7 @@ export const HistoryPage: React.FC = () => {
               {rows.map((r) => (
                 <tr key={r.delivery_id}>
                   <td className="px-3 py-2 font-semibold">{r.delivery_id}</td>
-                  <td className="px-3 py-2 font-sans font-medium">{r.hospital_name}</td>
+                  <td className="px-3 py-2 font-sans font-medium">{r.supplier_id && <strong>{r.supplier_id} → </strong>}{r.hospital_name}</td>
                   <td className="px-2 py-2 text-center text-red-600 font-semibold">{r.blood_group} ({r.units}u)</td>
                   <td className="px-2 py-2 text-center font-sans capitalize">{r.priority}</td>
                   <td className="px-2 py-2 font-sans">{r.mode.replace('_', ' ')}</td>

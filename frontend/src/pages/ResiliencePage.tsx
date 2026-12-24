@@ -74,7 +74,7 @@ export const ResiliencePage: React.FC<ResiliencePageProps> = ({
   }, []);
 
   const simulateBlockSegment = async (seg: ResilienceSegment) => {
-    await api.blockRoad(seg.segment_id, true, `Resilience test: ${seg.road_name}`);
+    for (const id of seg.edge_ids) await api.blockRoad(id, true, `Resilience test: ${seg.road_name}`);
     await onRefreshNetwork();
   };
 

@@ -75,3 +75,29 @@ def test_traffic_isolation_and_expiry(client):
     service.graph.manual_overrides.remove(eid)
     service.snapshots[token] = (0, {})
     assert client.post("/api/routes/calculate", json={**req, "traffic_id": token}).status_code == 409
+
+
+def test_hospital_transfer_and_stock_guards(client):
+    def balances():
+        return {k: v["groups"]["O+"] for k, v in client.get("/api/inventory").json()["locations"].items()}
+
+    before = balances()
+    assert len(before) == 16
+    req = dict(hospital_id="H12", supplier_id="H03", priority="routine", units=2, blood_group="O+", deadline_min=22)
+    assert client.post("/api/delivery/start", json={**req, "supplier_id": "H12"}).status_code == 400
+    assert client.post("/api/delivery/start", json={**req, "units": 50}).status_code == 409
+    assert balances() == before
+    for action in ("cancel", "complete"):
+        trip = client.post("/api/delivery/start", json=req).json()
+        assert trip["route"]["source_node"] == state["graph"].get_hospital("H03")["road_node_id"]
+        assert balances() == {**before, "H03": before["H03"] - 2}
+        assert client.post("/api/inventory/reset?facility_id=H03").status_code == 400
+        for _ in range(2):
+            assert client.post("/api/delivery/" + action, json={"delivery_id": trip["delivery_id"]}).is_success
+        if action == "cancel":
+            assert balances() == before
+    assert balances() == {**before, "H03": before["H03"] - 2, "H12": before["H12"] + 2}
+    assert client.put("/api/inventory", json={"facility_id":"H06", "groups":{"O+":7}}).is_success
+    assert balances()["H06"] == 7
+    assert client.post("/api/inventory/reset?facility_id=H06").is_success
+    assert balances()["H06"] == before["H06"]

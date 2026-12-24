@@ -37,6 +37,7 @@ import { MODE_META, trafficColor, trafficLabel, formatDistance } from '../utils/
 interface JammuMapProps {
   gpsAccuracy?: number;
   mixedTraffic?: boolean;
+  supplierId?: string;
   bloodBank: BloodBank | null;
   hospitals: Hospital[];
   selectedHospitalId: string;
@@ -201,6 +202,7 @@ const CRIT_COLOR: Record<string, string> = {
 };
 
 export const JammuMap: React.FC<JammuMapProps> = ({
+  supplierId = 'B01',
   bloodBank,
   hospitals,
   selectedHospitalId,
@@ -365,7 +367,7 @@ export const JammuMap: React.FC<JammuMapProps> = ({
         )}
         {(mapLayer === 'satellite' || mapLayer === 'hybrid') && (
           <TileLayer
-            attribution="Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics"
+            attribution='Roads &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> | Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics'
             url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
             maxZoom={19}
           />
@@ -550,11 +552,11 @@ export const JammuMap: React.FC<JammuMapProps> = ({
 
         {/* Fixed Central Blood Bank Marker (B01) */}
         {bloodBank && (
-          <Marker position={[bloodBank.lat, bloodBank.lon]} icon={bbIcon}>
+          <Marker position={[bloodBank.lat, bloodBank.lon]} icon={supplierId === 'B01' ? bbIcon : makeHospitalIcon('B01', false)}>
             <Popup>
               <div className="min-w-[200px] text-xs space-y-1">
                 <div className="inline-block px-1.5 py-0.5 rounded bg-red-100 text-red-700 font-semibold font-mono text-[10px]">
-                  B01 · FIXED SOURCE
+                  B01 · {supplierId === 'B01' ? 'SUPPLIER' : 'GMC BLOOD BANK'}
                 </div>
                 <div className="font-semibold text-slate-900 dark:text-slate-100 text-sm">
                   {bloodBank.name}
@@ -576,7 +578,7 @@ export const JammuMap: React.FC<JammuMapProps> = ({
           <Marker
             key={h.id}
             position={[h.lat, h.lon]}
-            icon={makeHospitalIcon(h.code, h.id === selectedHospitalId)}
+            icon={h.id === supplierId ? bbIcon : makeHospitalIcon(h.code, h.id === selectedHospitalId)}
             eventHandlers={{
               click: () => onSelectHospital(h.id),
             }}
@@ -586,7 +588,7 @@ export const JammuMap: React.FC<JammuMapProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono font-semibold text-blue-600">{h.code}</span>
                   <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                    {h.category}
+                    {h.id === supplierId ? 'Simulated supplier' : h.category}
                   </span>
                 </div>
                 <div className="font-semibold text-slate-900 dark:text-slate-100 text-sm">{h.name}</div>

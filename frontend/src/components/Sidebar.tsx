@@ -47,7 +47,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const navContent = (isCollapsed: boolean) => (
-    <div className="flex flex-col h-full bg-[#111c30] text-slate-300">
+    <div className="nav-rail flex flex-col h-full bg-[#111c30] text-slate-300">
       {/* Navigation Links */}
       <nav className="flex-1 p-2 pt-4 space-y-1 overflow-y-auto thin-scroll">
         {NAV_ITEMS.map((item) => {

@@ -1,3 +1,4 @@
+import { isPages } from '../deployment';
 import React from 'react';
 import { CheckCircle2, Info, Database, Cpu } from 'lucide-react';
 import type { BloodBank, Hospital } from '../types';
@@ -21,6 +22,16 @@ export const AboutPage: React.FC<AboutPageProps> = ({ bloodBank, hospitals, node
         </p>
       </div>
 
+      <section className="text-sm leading-relaxed space-y-1">
+        <p>Academic simulation only. Do not use LifeLink for emergency dispatch or medical transport.</p>
+        {isPages && <p>Routes run in this tab. Reloading clears your simulation. Map providers receive tile requests for the area in view.</p>}
+        <div className="flex flex-wrap gap-x-4 text-blue-600 dark:text-blue-300 underline">
+          <a href="https://github.com/Nagra01/LifeLink">Project and documentation</a>
+          <a href="https://github.com/Nagra01/LifeLink/blob/main/LICENSE">LifeLink proprietary licence</a>
+          <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors (ODbL)</a>
+        </div>
+      </section>
+
       {/* Transparency Matrix */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
         <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1.5">
@@ -31,7 +42,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ bloodBank, hospitals, node
             <li>Jammu City OpenStreetMap roads ({nodeCount.toLocaleString()} nodes, {edgeCount.toLocaleString()} directed edges)</li>
             <li>Verified B01 + 15 distinct hospital coordinates</li>
             <li>Actual road curves, intersections &amp; one-way tags</li>
-            <li>Optional device location and sampled TomTom flow in Dispatch</li>
+            <li>Optional device location{!isPages && ' and sampled TomTom flow'} in Dispatch</li>
             <li>Haversine road segment lengths &amp; OSM names</li>
           </ul>
         </div>
@@ -40,7 +51,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ bloodBank, hospitals, node
             <Info className="w-4 h-4" /> Simulated Operational Data
           </div>
           <ul className="list-disc list-inside text-slate-600 dark:text-slate-300 space-y-0.5">
-            <li>Ten traffic scenarios for simulation and gaps in TomTom coverage</li>
+            <li>Ten traffic scenarios with simulated congestion</li>
             <li>Road roughness &amp; speed breaker counts (seeded)</li>
             <li>Manual accidents &amp; road closures</li>
             <li>Blood inventory, deadlines and default vehicle motion</li>
@@ -52,7 +63,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({ bloodBank, hospitals, node
           </div>
           <ul className="list-disc list-inside text-slate-600 dark:text-slate-300 space-y-0.5">
             <li>Custom Dijkstra shortest/fastest/quality routes</li>
-            <li>Yen’s K-shortest distinct backup paths</li>
+            <li>Yen-style search for distinct backup paths</li>
             <li>Critical road failure delay percentages</li>
             <li>Live node/edge metrics &amp; execution runtime</li>
           </ul>

@@ -32,6 +32,7 @@ class LiveTrafficRequest(BaseModel):
 
 
 class DispatchOptions(BaseModel):
+    supplier_id: str = "B01"
     origin: Optional[GPSOrigin] = None
     traffic_id: Optional[str] = None
 
@@ -88,6 +89,7 @@ class ResilienceRequest(BaseModel):
 
 
 class InventoryUpdateRequest(BaseModel):
+    facility_id: str = "B01"
     groups: Dict[BloodGroup, int]
     low_stock_threshold: Optional[int] = Field(None, ge=0, le=100)
 

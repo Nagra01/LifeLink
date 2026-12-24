@@ -1,0 +1,161 @@
+/* The supplier controls remain usable when transparency is turned off. */
+.supply-card {
+  background: #f0fdfa;
+  color: #115e59;
+  border: 1px solid #99e2dc;
+  border-radius: 16px;
+  padding: 11px 12px;
+}
+.dark .supply-card { background: #0b3038; color: #acf3eb; border-color: #22635d }
+.supply-card select { color: #10243b; border-color: #b1d9dc }
+.dark .supply-card select { color: white; border-color: #377275 }
+.nearest-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  background: #087d76;
+  color: white;
+  padding: 5px 9px;
+  border-radius: 50px;
+}
+.nearest-action:disabled { background: transparent; color: inherit; opacity: .86 }
+.glass-switch {
+  flex: none;
+  padding: 3px;
+  width: 49px;
+  height: 29px;
+  background: #8494aa;
+  border-radius: 24px;
+  transition: background 180ms;
+}
+.glass-switch[aria-checked=true] { background: #16af6a }
+.glass-switch span {
+  display: block;
+  background: linear-gradient(145deg, white 40%, #eff4fc);
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  box-shadow: 0 1px 5px #11254147;
+  transition: transform 210ms cubic-bezier(.2,.8,.3,1.2);
+}
+.glass-switch[aria-checked=true] span { transform: translateX(20px) }
+
+/* Liquid Glass. Light catches the upper-left and lower-right rims. */
+.glass-app[data-glass=true] {
+  --pane: rgb(252 254 255 / .59);
+  --field: rgb(255 255 255 / .69);
+  --tint: rgb(227 235 247 / .75);
+  --ink: #20334c;
+  --secondary: #465e77;
+  --rim: rgb(255 255 255 / .86);
+  --line: rgb(87 116 149 / .18);
+  --shine: linear-gradient(133deg, #ffffff57, transparent 22%, transparent 76%, #ffffff47);
+  --depth: inset 0 1px 1px var(--rim), inset 1px 0 2px #fff3, inset 0 -1px 2px #ffffff38,
+           0 6px 24px rgb(44 78 116 / .095), 0 1px 3px rgb(40 62 108 / .045);
+  color: var(--ink);
+  background:
+    radial-gradient(ellipse at 0 90%, #c0efe8, transparent 47%),
+    radial-gradient(ellipse at 38% 0, #ced9ff, transparent 45%),
+    radial-gradient(ellipse at 88% 10%, #f9d8ea, transparent 35%),
+    linear-gradient(137deg,#e5f4ff,#e3ebfa 61%,#b5e6fa);
+  font-family: -apple-system, BlinkMacSystemFont, Inter, system-ui, sans-serif;
+}
+.dark .glass-app[data-glass=true] {
+  --pane: rgb(17 30 52 / .68);
+  --field: rgb(45 63 90 / .64);
+  --tint: rgb(12 22 43 / .61);
+  --ink: #f1f6ff;
+  --secondary: #bacde3;
+  --rim: rgb(216 239 255 / .26);
+  --line: rgb(204 226 255 / .16);
+  --shine: linear-gradient(133deg,#eafbff12,transparent 25%,transparent 76%,#c6d6fc0c);
+  --depth: inset 0 1px 1px var(--rim), inset 1px 0 1px #fff1, inset 0 -1px 1px #ffffff17,
+           0 7px 26px #02081e35;
+  background:
+    radial-gradient(ellipse at 10% 94%, #104959, transparent 45%),
+    radial-gradient(ellipse at 32% 0, #293f6e, transparent 52%),
+    radial-gradient(ellipse at 93% 10%, #4c284d, transparent 38%),
+    linear-gradient(124deg,#111b35,#081422);
+  color-scheme: dark;
+}
+[data-glass=true] :is(header, .nav-rail, .dispatch-panel, .route-overview, .rounded-xl.bg-white, .leaflet-popup-content-wrapper) {
+  background: var(--shine), var(--pane);
+  border: 1px solid var(--line);
+  border-top-color: var(--rim);
+  border-left-color: var(--rim);
+  border-radius: 23px;
+  box-shadow: var(--depth);
+  -webkit-backdrop-filter: blur(28px) saturate(165%);
+  backdrop-filter: blur(28px) saturate(165%);
+}
+[data-glass=true] > header { margin: 10px 10px 0; padding-inline: 16px; border-radius: 26px }
+[data-glass=true] .nav-rail { margin: 10px 0 10px 10px; height: calc(100% - 20px); color: var(--ink) }
+[data-glass=true] .nav-rail nav { padding: 7px }
+[data-glass=true] .nav-rail button { color: var(--secondary); border-radius: 17px }
+[data-glass=true] .nav-rail button:hover { background-color: var(--field) }
+[data-glass=true] .nav-rail button[aria-current] {
+  color: #fff;
+  background: linear-gradient(145deg, #ff536c, #de1439 68%, #c51034);
+  box-shadow: inset 0 1px 2px #fff9, inset 0 -1px 3px #76041140, 0 5px 12px #cb123734;
+}
+[data-glass=true] .dispatch-workspace { gap: 10px; padding: 10px }
+[data-glass=true] .dispatch-workspace > main { gap: 10px }
+[data-glass=true] .dispatch-workspace > main > div { border-radius: 23px; overflow: hidden; isolation: isolate }
+[data-glass=true] .dispatch-panel > div { border-color: var(--line) }
+[data-glass=true] .dispatch-panel > div:last-child { background: var(--shine) }
+[data-glass=true] .dispatch-panel > div:last-child button { border-radius: 50px; min-height: 41px }
+[data-glass=true] .dispatch-panel > div:last-child button:enabled {
+  background: linear-gradient(155deg,#ff4863,#d50f36);
+  box-shadow: inset 0 2px 3px #ffffff66, 0 4px 14px #cc12373b;
+}
+[data-glass=true] :is(.dispatch-panel, .route-overview, header, .thin-scroll) :is(.text-slate-500, .text-slate-400, .summary-label, small) {
+  color: var(--secondary);
+}
+[data-glass=true] :is(select, input[type=text],input[type=number],.objective:not([aria-pressed=true])) {
+  background: var(--field);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  color: var(--ink);
+  box-shadow: inset 0 1px 0 var(--rim);
+}
+[data-glass=true] option { background: #f8fafc; color: #142038 }
+.dark [data-glass=true] option { background: #1b2c43; color: #f8fafc }
+[data-glass=true] input::placeholder { color: var(--secondary); opacity: .85 }
+[data-glass=true] .source-row [role=group] { border-radius: 50px; background: var(--tint); box-shadow: inset 0 1px 3px #22344d1a }
+[data-glass=true] .source-row button { border-radius: 50px; color: var(--secondary) }
+[data-glass=true] .source-row button[aria-pressed=true] {
+  background: var(--field);
+  color: var(--ink);
+  box-shadow: inset 0 1px 2px var(--rim), 0 1px 5px #15223626;
+}
+[data-glass=true] .source-row button:last-child[aria-pressed=true] { background: #087d76; color: white }
+[data-glass=true] .supply-card {
+  background: var(--shine), linear-gradient(114deg,#18c9ab1c,#4293ff0e);
+  border-color: #10b9ac50;
+  box-shadow: inset 0 1px 2px var(--rim), 0 4px 13px #107c7e09;
+}
+[data-glass=true] .dispatch-panel .source-info { border-radius: 13px; padding-block: 6px }
+[data-glass=true] .dispatch-workspace main .absolute .shadow-md,
+[data-glass=true] .dispatch-workspace main .absolute.shadow-sm {
+  backdrop-filter: saturate(150%) blur(20px);
+  -webkit-backdrop-filter: saturate(150%) blur(20px);
+  border-radius: 17px;
+  box-shadow: var(--depth);
+}
+@media (max-width: 1023px) {
+  [data-glass=true] > header { margin: 6px 6px 0; padding-inline: 8px; height: 49px; border-radius: 18px }
+  [data-glass=true] .dispatch-workspace, [data-glass=true] .dispatch-workspace > main { gap: 6px }
+  [data-glass=true] .dispatch-workspace { padding: 6px }
+  [data-glass=true] .dispatch-panel { max-height: 48dvh }
+  [data-glass=true] .dispatch-workspace :is(.dispatch-panel, .route-overview) { border-radius: 17px }
+  [data-glass=true] .dispatch-panel > div { padding-inline: 14px }
+  [data-glass=true] .nav-rail { background-color: var(--field) }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass-app[data-glass=true] { --pane: #f8fbff; --field: white }
+  .dark .glass-app[data-glass=true] { --pane: #111e34; --field: #23354e }
+}
+@media (prefers-reduced-motion: reduce) {
+  .glass-switch, .glass-switch span { transition: none }
+}

@@ -1,14 +1,19 @@
+import { isPages } from '../deployment';
 import React, { useEffect, useState } from 'react';
 import { RotateCcw, Save, Droplets, AlertTriangle } from 'lucide-react';
-import type { BloodGroup, InventorySnapshot } from '../types';
+import type { BloodGroup, Hospital, InventorySnapshot } from '../types';
 import { api } from '../services/api';
 
 interface InventoryPageProps {
+  hospitals: Hospital[];
+  initialId: string;
   inventory: InventorySnapshot | null;
   onInventoryChange: (inv: InventorySnapshot) => void;
 }
 
-export const InventoryPage: React.FC<InventoryPageProps> = ({ inventory, onInventoryChange }) => {
+export const InventoryPage: React.FC<InventoryPageProps> = ({ inventory: network, onInventoryChange, hospitals, initialId }) => {
+  const [facility, setFacility] = useState(initialId);
+  const inventory = network?.locations[facility];
   const [draft, setDraft] = useState<Record<BloodGroup, number> | null>(null);
   const [threshold, setThreshold] = useState(10);
   const [saving, setSaving] = useState(false);
@@ -17,18 +22,18 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ inventory, onInven
   useEffect(() => {
     if (inventory) {
       setDraft({ ...inventory.groups });
-      setThreshold(inventory.low_stock_threshold);
+      setThreshold(network?.low_stock_threshold ?? 10);
     }
-  }, [inventory]);
+  }, [inventory, network]);
 
   const handleSave = async () => {
     if (!draft) return;
     setSaving(true);
     setNotice(null);
     try {
-      const updated = await api.updateInventory(draft, threshold);
+      const updated = await api.updateInventory(draft, threshold, facility);
       onInventoryChange(updated);
-      setNotice('Simulated inventory updated and saved to local SQLite.');
+      setNotice(isPages ? 'Stock updated for this tab. Reloading resets it.' : 'Simulated inventory updated and saved to local SQLite.');
     } catch (e: any) {
       setNotice(e.message);
     } finally {
@@ -40,9 +45,11 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ inventory, onInven
     setSaving(true);
     setNotice(null);
     try {
-      const updated = await api.resetInventory();
+      const updated = await api.resetInventory(facility);
       onInventoryChange(updated);
-      setNotice('Inventory reset to default academic demonstration counts.');
+      setNotice('Stock reset for this location and the shared warning threshold restored.');
+    } catch (e: any) {
+      setNotice(e.message);
     } finally {
       setSaving(false);
     }
@@ -55,10 +62,10 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ inventory, onInven
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">
-            Simulated Blood Inventory — GMC Blood Bank (B01)
+            Simulated Blood Inventory
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            All quantities are simulated logistics figures for academic demonstration. Reservations deduct automatically on dispatch and release on cancellation.
+            Dispatch reserves stock at the supplier. Completion credits the receiving hospital. Cancellation releases the reservation.
           </p>
         </div>
 
@@ -68,7 +75,7 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ inventory, onInven
             disabled={saving}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 btn-press"
           >
-            <RotateCcw className="w-3.5 h-3.5" /> Reset Defaults
+            <RotateCcw className="w-3.5 h-3.5" /> Reset Location
           </button>
           <button
             onClick={handleSave}
@@ -80,6 +87,16 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ inventory, onInven
         </div>
       </div>
 
+      <section className="flex flex-wrap items-center gap-3 text-sm">
+        <label htmlFor="facility" className="font-semibold">Stock location</label>
+        <select id="facility" value={facility} disabled={saving}
+          onChange={e => { setNotice(null); setFacility(e.target.value); }}
+          className="max-w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2">
+          <option value="B01">B01 — GMC Blood Bank</option>
+          {hospitals.map(h => <option key={h.id} value={h.id}>{h.id} — {h.name}</option>)}
+        </select>
+        <span className="source-info">{inventory.role} · Simulated</span>
+      </section>
       {notice && (
         <div className="px-3 py-2 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900 text-xs text-emerald-800 dark:text-emerald-200">
           {notice}
@@ -102,7 +119,7 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ inventory, onInven
         </div>
         <div className="p-4 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div>
-            <div className="text-[11px] text-slate-500">Low-Stock Threshold</div>
+            <div className="text-[11px] text-slate-500">Shared low-stock threshold</div>
             <div className="text-xs text-slate-400">Triggers warning badge</div>
           </div>
           <input
@@ -162,9 +179,10 @@ export const InventoryPage: React.FC<InventoryPageProps> = ({ inventory, onInven
                   type="number"
                   min={0}
                   max={500}
+                  aria-label={item.blood_group + " units"}
                   value={val}
                   onChange={(e) => setDraft({ ...draft, [item.blood_group]: Math.max(0, Number(e.target.value) || 0) })}
-                  className="flex-1 text-center py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-base font-bold tabular-nums"
+                  className="min-w-0 flex-1 text-center py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-base font-bold tabular-nums"
                 />
                 <button
                   onClick={() => setDraft({ ...draft, [item.blood_group]: val + 1 })}

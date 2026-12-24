@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
   Play,
-  MapPin,
   Timer,
   HeartPulse,
   MoveRight,
@@ -35,6 +34,7 @@ import type {
   RoutingMode,
   TrafficStatus,
 } from '../types';
+import { SupplierPicker } from '../components/SupplierPicker';
 import { DispatchSources, type DispatchSourcesProps } from '../components/DispatchSources';
 import { isApproximate, metres } from '../services/gps';
 import { JammuMap } from '../components/JammuMap';
@@ -86,6 +86,8 @@ interface DispatchPageProps {
   onCalculate: () => Promise<void>;
   onCompare: () => Promise<void>;
   loadingRoute: boolean;
+  supplierId: string;
+  onSelectSupplier: (id: string) => void;
   inventory: InventorySnapshot | null;
   majorRoads: MajorRoad[];
   showTrafficOverlay: boolean;
@@ -147,6 +149,8 @@ export const DispatchPage: React.FC<DispatchPageProps> = ({
   onCompare,
   loadingRoute,
   inventory,
+  supplierId,
+  onSelectSupplier,
   majorRoads,
   showTrafficOverlay,
   onToggleTrafficOverlay,
@@ -188,9 +192,11 @@ export const DispatchPage: React.FC<DispatchPageProps> = ({
     );
   }, [hospitals, searchHosp]);
 
-  const availUnits = inventory?.groups?.[bloodGroup] ?? 0;
-  const stockError = !inventory
-    ? null
+  const pickup = inventory?.locations[supplierId];
+  const availUnits = pickup?.groups[bloodGroup] ?? 0;
+  const stockError = !Number.isInteger(units) || units < 1 || units > 50
+    ? 'Choose between 1 and 50 whole units.'
+    : !inventory ? null
     : availUnits === 0
       ? `${bloodGroup} is out of stock (0 simulated units).`
       : units > availUnits
@@ -199,7 +205,7 @@ export const DispatchPage: React.FC<DispatchPageProps> = ({
 
   const selectedRoute = activeDelivery?.route || routeResp?.routes?.[selectedRouteIndex] || null;
   const canRoute = !starting && !loadingRoute && !flowBusy && (!gpsEnabled || Boolean(fix));
-  const canStart = canRoute && filteredHospitals.some(h => h.id === selectedHospitalId) && !stockError && !!selectedRoute?.segments.length &&
+  const canStart = canRoute && !!pickup && supplierId !== selectedHospitalId && filteredHospitals.some(h => h.id === selectedHospitalId) && !stockError && !!selectedRoute?.segments.length &&
     selectedHospitalId === routeResp?.hospital.id && routeResp.mode === routingMode;
   const destination = activeDelivery?.hospital || hospitals.find(h => h.id === selectedHospitalId);
   const nearTarget = fix && destination && fix.accuracy <= 60 && (
@@ -235,7 +241,7 @@ export const DispatchPage: React.FC<DispatchPageProps> = ({
   }, [activeDelivery, vehicleSample]);
 
   return (
-    <div className="relative h-full w-full flex flex-col lg:flex-row overflow-hidden">
+    <div className="dispatch-workspace relative h-full w-full flex flex-col lg:flex-row overflow-hidden">
       {/* Left Dispatch Configuration Panel */}
       <aside
         className={`${
@@ -247,7 +253,7 @@ export const DispatchPage: React.FC<DispatchPageProps> = ({
             <h2 className="text-lg tracking-tight font-bold text-slate-900 dark:text-white">
               {activeDelivery ? 'Active delivery' : 'New dispatch'}
             </h2>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">{activeDelivery ? activeDelivery.hospital.name : 'Jammu · Academic delivery simulator'}</p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">{activeDelivery ? activeDelivery.hospital.name : 'Jammu · Simulated stock and supply links'}</p>
           </div>
           <button
             onClick={() => setPanelOpen(false)}
@@ -275,7 +281,7 @@ export const DispatchPage: React.FC<DispatchPageProps> = ({
               {/* Turn-by-turn dark header banner */}
               <div className="p-3 rounded-xl bg-slate-900 text-white space-y-1.5 border border-slate-800">
                 <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
-                  <span>{activeDelivery.delivery_id} · {activeDelivery.blood_group} ({activeDelivery.units}u)</span>
+                  <span>{supplierId} → {activeDelivery.hospital.id} · {activeDelivery.delivery_id} · {activeDelivery.blood_group} ({activeDelivery.units}u)</span>
                   <span className="uppercase text-emerald-400 font-semibold">{activeDelivery.status.replace('_', ' ')}</span>
                 </div>
                 <div className="flex items-start gap-2">
@@ -458,18 +464,10 @@ export const DispatchPage: React.FC<DispatchPageProps> = ({
           {/* DISPATCH REQUEST FORM */}
           {!activeDelivery && (
             <>
-              <div className="pt-3 border-t border-slate-200 dark:border-slate-700 flex items-center gap-3">
-                <span className="p-2 bg-red-50 text-red-600 dark:bg-red-950/50 rounded-xl"><MapPin size={17} /></span>
-                <div>
-                  <div className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Route origin</div>
-                  <div className="font-semibold text-[13px]">{gpsEnabled ? 'Current device location' : 'GMC Blood Bank, Bakshi Nagar'}</div>
-                </div>
-              </div>
-
               {/* Searchable Destination Hospital */}
               <div className="space-y-1">
                 <label className="text-[11px] font-medium text-slate-600 dark:text-slate-300">
-                  Destination hospital · {hospitals.length} locations
+                  Receiving hospital · {hospitals.length} locations
                 </label>
                 <input
                   type="text"
@@ -504,7 +502,7 @@ export const DispatchPage: React.FC<DispatchPageProps> = ({
                   >
                     {BLOOD_GROUPS.map((bg) => (
                       <option key={bg} value={bg}>
-                        {bg} ({inventory?.groups?.[bg] ?? 0} avail)
+                        {bg} ({pickup?.groups[bg] ?? 0} avail)
                       </option>
                     ))}
                   </select>
@@ -536,6 +534,12 @@ export const DispatchPage: React.FC<DispatchPageProps> = ({
                   </div>
                 </div>
               </div>
+
+              {bloodBank && destination && inventory && (
+                <SupplierPicker bank={bloodBank} hospitals={hospitals} recipient={destination}
+                  inventory={inventory} supplierId={supplierId} onChoose={onSelectSupplier}
+                  group={bloodGroup} units={units} gps={gpsEnabled} disabled={starting} />
+              )}
 
               {stockError && (
                 <div className="px-2.5 py-1.5 rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-[11px] text-red-700 dark:text-red-300 flex items-center gap-1.5">
@@ -848,7 +852,7 @@ export const DispatchPage: React.FC<DispatchPageProps> = ({
       <main className="relative flex-1 min-h-0 min-w-0 flex flex-col">
         <section aria-label="Route overview" className="route-overview">
           <div className="hidden xl:block min-w-0 flex-1">
-            <div className="summary-label flex gap-2 items-center">{gpsEnabled ? 'GPS' : 'B01'} <MoveRight size={14} /> {destination?.code}</div>
+            <div className="summary-label flex gap-2 items-center">{gpsEnabled ? 'GPS' : supplierId} <MoveRight size={14} /> {destination?.code}</div>
             <div className="truncate font-semibold text-sm mt-1" title={destination?.name}>{destination?.name || 'Loading network…'}</div>
           </div>
           <div><div className="summary-label">Travel time</div>
@@ -865,6 +869,7 @@ export const DispatchPage: React.FC<DispatchPageProps> = ({
         <div className="relative flex-1 min-h-0">
         <JammuMap
           bloodBank={bloodBank}
+          supplierId={supplierId}
           hospitals={hospitals}
           selectedHospitalId={selectedHospitalId}
           onSelectHospital={onSelectHospital}

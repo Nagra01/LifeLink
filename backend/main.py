@@ -235,11 +235,19 @@ def get_blocked_roads():
     return {"blocked": _g().get_blocked_summary()}
 
 
+def _dispatch_origin(req):
+    """A GPS fix controls the vehicle position, never the inventory owner."""
+    if req.hospital_id == req.supplier_id:
+        raise HTTPException(400, "Choose a supplier other than the receiving hospital.")
+    supplier = _g().blood_bank if req.supplier_id == "B01" else _g().get_hospital(req.supplier_id)
+    return _gps_node(req.origin.lat, req.origin.lon) if req.origin else supplier["road_node_id"]
+
+
 @app.post("/api/routes/calculate")
 def calculate_routes(req: RouteRequest):
     try:
         return _dispatch(req.traffic_id).calculate_routes(
-            origin_node=_gps_node(req.origin.lat, req.origin.lon) if req.origin else None,
+            origin_node=_dispatch_origin(req),
             hospital_id=req.hospital_id,
             mode=req.mode,
             alpha_roughness=req.alpha_roughness,
@@ -255,7 +263,7 @@ def calculate_routes(req: RouteRequest):
 def route_alternatives(req: RouteRequest):
     try:
         return _dispatch(req.traffic_id).calculate_routes(
-            origin_node=_gps_node(req.origin.lat, req.origin.lon) if req.origin else None,
+            origin_node=_dispatch_origin(req),
             hospital_id=req.hospital_id,
             mode=req.mode,
             alpha_roughness=req.alpha_roughness,
@@ -271,7 +279,7 @@ def route_alternatives(req: RouteRequest):
 def compare_routes(req: RouteRequest):
     try:
         return _dispatch(req.traffic_id).compare_modes(
-            origin_node=_gps_node(req.origin.lat, req.origin.lon) if req.origin else None,
+            origin_node=_dispatch_origin(req),
             hospital_id=req.hospital_id,
             alpha_roughness=req.alpha_roughness,
             beta_speed_breaker=req.beta_speed_breaker,
@@ -343,21 +351,24 @@ def get_inventory():
 @app.put("/api/inventory")
 def update_inventory(req: InventoryUpdateRequest):
     try:
-        return _inv().update(req.groups, low_stock_threshold=req.low_stock_threshold)
+        return _inv().update(req.groups, req.low_stock_threshold, req.facility_id)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.post("/api/inventory/reset")
-def reset_inventory():
-    return _inv().reset()
+def reset_inventory(facility_id: str = "B01"):
+    try:
+        return _inv().reset(facility_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.post("/api/delivery/start")
 def start_delivery(req: DeliveryStartRequest):
     try:
         route_resp = _dispatch(req.traffic_id).calculate_routes(
-            origin_node=_gps_node(req.origin.lat, req.origin.lon) if req.origin else None,
+            origin_node=_dispatch_origin(req),
             hospital_id=req.hospital_id,
             mode=req.mode,
             alpha_roughness=req.alpha_roughness,
@@ -378,7 +389,7 @@ def start_delivery(req: DeliveryStartRequest):
         raise HTTPException(409, "Already at the destination junction.")
     delivery_id = f"LL-{uuid.uuid4().hex[:6].upper()}"
     try:
-        _inv().reserve(delivery_id, req.blood_group, req.units)
+        _inv().reserve(delivery_id, req.blood_group, req.units, req.supplier_id, req.hospital_id)
     except ValueError as e:
         raise HTTPException(status_code=409, detail=str(e))
 
@@ -389,6 +400,7 @@ def start_delivery(req: DeliveryStartRequest):
     record = {
         "delivery_id": delivery_id,
         "hospital": route_resp["hospital"],
+        "supplier_id": req.supplier_id,
         "blood_group": req.blood_group,
         "units": req.units,
         "priority": req.priority,
@@ -455,6 +467,7 @@ def complete_delivery(req: DeliveryActionRequest):
         hist.insert(0, {  # type: ignore[union-attr]
             "delivery_id": req.delivery_id,
             "hospital_name": rec["hospital"]["name"],
+            "supplier_id": rec["supplier_id"],
             "blood_group": rec["blood_group"],
             "units": rec["units"],
             "priority": rec["priority"],

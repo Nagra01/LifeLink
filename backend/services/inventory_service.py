@@ -1,207 +1,128 @@
-"""Simulated Blood Inventory Service for GMC Blood Bank (B01).
-
-Strictly a simulated logistics module — no patient records, donor records,
-blood compatibility rules, or clinical recommendations.
-
-Handles safe reservation on delivery start, consumption on completion,
-release on cancellation, and idempotent duplicate-click protection.
-"""
+"""Simulated per-facility stock. Reservations share the server session's lifetime."""
 from __future__ import annotations
 
 import json
 import sqlite3
-from contextlib import closing
 import threading
+from contextlib import closing, contextmanager
 from pathlib import Path
-from typing import Dict
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 DEFAULT_INVENTORY_PATH = ROOT / "data" / "inventory.json"
 DB_PATH = ROOT / "data" / "lifelink_inventory.db"
-
 VALID_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"]
 
 
 class InventoryService:
-    def __init__(self) -> None:
+    def __init__(self):
         self._lock = threading.Lock()
-        self._default_data = json.loads(DEFAULT_INVENTORY_PATH.read_text(encoding="utf-8"))
-        self.low_stock_threshold: int = int(self._default_data.get("low_stock_threshold", 10))
-        self.reserved: Dict[str, int] = {g: 0 for g in VALID_GROUPS}
-        self._delivery_reservations: Dict[str, dict] = {}
-        self._init_db()
-
-    def _init_db(self) -> None:
+        self._reservations = {}
+        self._data = json.loads(DEFAULT_INVENTORY_PATH.read_text(encoding="utf-8"))
+        self._defaults = {
+            "B01": {"role": "Mother bank", "links": [], "groups": self._data["groups"]},
+            **self._data["facilities"],
+        }
         DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-        with closing(sqlite3.connect(DB_PATH)) as conn, conn:
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS inventory (
-                    blood_group TEXT PRIMARY KEY,
-                    units INTEGER NOT NULL CHECK(units >= 0)
+        with self._database() as conn:
+            conn.execute("""CREATE TABLE IF NOT EXISTS facility_stock (
+                facility TEXT, blood_group TEXT, units INTEGER NOT NULL CHECK(units >= 0),
+                PRIMARY KEY(facility, blood_group))""")
+            conn.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            # Preserve the original GMC inventory when opening a pre-transfer database.
+            if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='inventory'").fetchone():
+                conn.execute("""INSERT OR IGNORE INTO facility_stock
+                                SELECT 'B01', blood_group, units FROM inventory""")
+            for fid, spec in self._defaults.items():
+                conn.executemany("INSERT OR IGNORE INTO facility_stock VALUES (?, ?, ?)",
+                                 [(fid, g, n) for g, n in spec["groups"].items()])
+            row = conn.execute("SELECT value FROM settings WHERE key='low_stock_threshold'").fetchone()
+            self.low_stock_threshold = int(row[0]) if row else self._data["low_stock_threshold"]
+
+    @contextmanager
+    def _database(self):
+        with self._lock, closing(sqlite3.connect(DB_PATH)) as conn, conn:
+            yield conn
+
+    def _validate(self, facility_id):
+        if facility_id not in self._defaults:
+            raise ValueError("Unknown stock location.")
+
+    def _reserved(self, facility_id, group):
+        return sum(n for source, _, g, n in self._reservations.values()
+                   if source == facility_id and g == group)
+
+    def get_snapshot(self):
+        with self._database() as conn:
+            locations = {}
+            for fid, spec in self._defaults.items():
+                rows = dict(conn.execute("SELECT blood_group, units FROM facility_stock WHERE facility=?", (fid,)))
+                items, groups = [], {}
+                for g in VALID_GROUPS:
+                    reserved = self._reserved(fid, g)
+                    units = groups[g] = rows[g] - reserved
+                    status = "out_of_stock" if not units else "low_stock" if units <= self.low_stock_threshold else "available"
+                    items.append(dict(blood_group=g, available_units=units, reserved_units=reserved, status=status))
+                locations[fid] = dict(
+                    blood_bank_id=fid, role=spec["role"], links=spec["links"], groups=groups, items=items,
+                    total_available_units=sum(groups.values()), total_reserved_units=sum(i["reserved_units"] for i in items),
                 )
-                """
-            )
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS settings (
-                    key TEXT PRIMARY KEY,
-                    value TEXT NOT NULL
-                )
-                """
-            )
-            count = conn.execute("SELECT COUNT(*) FROM inventory").fetchone()[0]
-            if count == 0:
-                for g, u in self._default_data["groups"].items():
-                    conn.execute("INSERT INTO inventory (blood_group, units) VALUES (?, ?)", (g, int(u)))
-                conn.execute(
-                    "INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
-                    ("low_stock_threshold", str(self.low_stock_threshold)),
-                )
-            else:
-                row = conn.execute(
-                    "SELECT value FROM settings WHERE key = ?", ("low_stock_threshold",)
-                ).fetchone()
-                if row:
-                    self.low_stock_threshold = int(row[0])
+            # The top-level GMC fields keep existing clients working.
+            return {**locations["B01"], "simulated": True, "disclaimer": self._data["disclaimer"],
+                    "low_stock_threshold": self.low_stock_threshold, "locations": locations}
+
+    def update(self, groups, low_stock_threshold=None, facility_id="B01"):
+        self._validate(facility_id)
+        with self._database() as conn:
+            if any(facility_id in (s, d) for s, d, _, _ in self._reservations.values()):
+                raise ValueError("End the active transfer before editing this facility.")
+            for g, n in groups.items():
+                if g not in VALID_GROUPS or not isinstance(n, int) or n < 0:
+                    raise ValueError("Enter a non-negative whole number for each blood group.")
+                conn.execute("UPDATE facility_stock SET units=? WHERE facility=? AND blood_group=?",
+                             (n, facility_id, g))
+            if low_stock_threshold is not None:
+                self.low_stock_threshold = max(0, int(low_stock_threshold))
+                conn.execute("INSERT OR REPLACE INTO settings VALUES ('low_stock_threshold', ?)",
+                             (str(self.low_stock_threshold),))
+        return self.get_snapshot()
+
+    def reset(self, facility_id="B01"):
+        self._validate(facility_id)
+        return self.update(self._defaults[facility_id]["groups"], self._data["low_stock_threshold"], facility_id)
+
+    def reserve(self, delivery_id, blood_group, units, supplier_id="B01", hospital_id=None):
+        self._validate(supplier_id)
+        if hospital_id is not None:
+            self._validate(hospital_id)
+        if supplier_id == hospital_id:
+            raise ValueError("Supplier and recipient must be different.")
+        if blood_group not in VALID_GROUPS or not isinstance(units, int) or units <= 0:
+            raise ValueError("Invalid blood group or number of units.")
+        with self._database() as conn:
+            if delivery_id in self._reservations:
+                return
+            row = conn.execute("SELECT units FROM facility_stock WHERE facility=? AND blood_group=?",
+                               (supplier_id, blood_group)).fetchone()
+            available = row[0] - self._reserved(supplier_id, blood_group)
+            if units > available:
+                raise ValueError(f"Insufficient simulated stock at {supplier_id}. Only {available} units available.")
+            self._reservations[delivery_id] = (supplier_id, hospital_id, blood_group, units)
+
+    def complete(self, delivery_id):
+        # Commit debit and credit together. An interrupted session leaves no stranded stock.
+        with self._database() as conn:
+            if delivery_id not in self._reservations:
+                return False
+            source, target, group, n = self._reservations[delivery_id]
+            conn.execute("UPDATE facility_stock SET units=units-? WHERE facility=? AND blood_group=?",
+                         (n, source, group))
+            if target:
+                conn.execute("UPDATE facility_stock SET units=units+? WHERE facility=? AND blood_group=?",
+                             (n, target, group))
             conn.commit()
-
-    def _read_units_locked(self) -> Dict[str, int]:
-        with closing(sqlite3.connect(DB_PATH)) as conn, conn:
-            rows = conn.execute("SELECT blood_group, units FROM inventory").fetchall()
-        data = {g: 0 for g in VALID_GROUPS}
-        for g, u in rows:
-            if g in data:
-                data[g] = int(u)
-        return data
-
-    def get_snapshot(self) -> dict:
-        with self._lock:
-            units = self._read_units_locked()
-            items = []
-            total_available = 0
-            total_reserved = 0
-            for g in VALID_GROUPS:
-                avail = units[g]
-                res = self.reserved.get(g, 0)
-                total_available += avail
-                total_reserved += res
-                if avail == 0:
-                    status = "out_of_stock"
-                elif avail <= self.low_stock_threshold:
-                    status = "low_stock"
-                else:
-                    status = "available"
-                items.append({
-                    "blood_group": g,
-                    "available_units": avail,
-                    "reserved_units": res,
-                    "status": status,
-                })
-            return {
-                "simulated": True,
-                "blood_bank_id": "B01",
-                "disclaimer": self._default_data["disclaimer"],
-                "low_stock_threshold": self.low_stock_threshold,
-                "total_available_units": total_available,
-                "total_reserved_units": total_reserved,
-                "groups": units,
-                "items": items,
-            }
-
-    def update(self, groups: Dict[str, int], low_stock_threshold: int | None = None) -> dict:
-        with self._lock:
-            with closing(sqlite3.connect(DB_PATH)) as conn, conn:
-                for g, u in groups.items():
-                    if g not in VALID_GROUPS:
-                        raise ValueError(f"Unsupported blood group: {g}")
-                    if int(u) < 0:
-                        raise ValueError(f"Inventory cannot be negative for {g}.")
-                    conn.execute(
-                        "INSERT OR REPLACE INTO inventory (blood_group, units) VALUES (?, ?)",
-                        (g, int(u)),
-                    )
-                if low_stock_threshold is not None:
-                    self.low_stock_threshold = max(0, int(low_stock_threshold))
-                    conn.execute(
-                        "INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
-                        ("low_stock_threshold", str(self.low_stock_threshold)),
-                    )
-                conn.commit()
-        return self.get_snapshot()
-
-    def reset(self) -> dict:
-        with self._lock:
-            self.reserved = {g: 0 for g in VALID_GROUPS}
-            self._delivery_reservations.clear()
-            self.low_stock_threshold = int(self._default_data.get("low_stock_threshold", 10))
-            with closing(sqlite3.connect(DB_PATH)) as conn, conn:
-                for g, u in self._default_data["groups"].items():
-                    conn.execute(
-                        "INSERT OR REPLACE INTO inventory (blood_group, units) VALUES (?, ?)",
-                        (g, int(u)),
-                    )
-                conn.execute(
-                    "INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
-                    ("low_stock_threshold", str(self.low_stock_threshold)),
-                )
-                conn.commit()
-        return self.get_snapshot()
-
-    def reserve(self, delivery_id: str, blood_group: str, units: int) -> None:
-        if blood_group not in VALID_GROUPS:
-            raise ValueError(f"Unsupported blood group: {blood_group}")
-        if units <= 0:
-            raise ValueError("Requested units must be a positive integer.")
-        with self._lock:
-            if delivery_id in self._delivery_reservations:
-                return  # Idempotent guard
-            current = self._read_units_locked()[blood_group]
-            if current == 0:
-                raise ValueError(f"Blood group {blood_group} is currently out of stock (0 simulated units).")
-            if units > current:
-                raise ValueError(
-                    f"Insufficient simulated stock for {blood_group}: requested {units} units, only {current} available."
-                )
-            new_avail = current - units
-            with closing(sqlite3.connect(DB_PATH)) as conn, conn:
-                conn.execute(
-                    "UPDATE inventory SET units = ? WHERE blood_group = ?",
-                    (new_avail, blood_group),
-                )
-                conn.commit()
-            self.reserved[blood_group] = self.reserved.get(blood_group, 0) + units
-            self._delivery_reservations[delivery_id] = {
-                "blood_group": blood_group,
-                "units": units,
-                "state": "reserved",
-            }
-
-    def complete(self, delivery_id: str) -> bool:
-        """Finalize consumption of reserved units. Safe against duplicate clicks."""
-        with self._lock:
-            rec = self._delivery_reservations.get(delivery_id)
-            if not rec or rec["state"] != "reserved":
-                return False
-            g, u = rec["blood_group"], rec["units"]
-            self.reserved[g] = max(0, self.reserved.get(g, 0) - u)
-            rec["state"] = "consumed"
+            del self._reservations[delivery_id]
             return True
 
-    def cancel(self, delivery_id: str) -> bool:
-        """Release reserved units back to available stock. Safe against duplicate clicks."""
+    def cancel(self, delivery_id):
         with self._lock:
-            rec = self._delivery_reservations.get(delivery_id)
-            if not rec or rec["state"] != "reserved":
-                return False
-            g, u = rec["blood_group"], rec["units"]
-            current = self._read_units_locked()[g]
-            with closing(sqlite3.connect(DB_PATH)) as conn, conn:
-                conn.execute(
-                    "UPDATE inventory SET units = ? WHERE blood_group = ?",
-                    (current + u, g),
-                )
-                conn.commit()
-            self.reserved[g] = max(0, self.reserved.get(g, 0) - u)
-            rec["state"] = "released"
-            return True
+            return self._reservations.pop(delivery_id, None) is not None

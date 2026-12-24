@@ -30,6 +30,8 @@ import { AboutPage } from './pages/AboutPage';
 import { SettingsPage } from './pages/SettingsPage';
 
 export function App() {
+  const [glass, setGlass] = useState(() => localStorage.getItem('lifelink-glass') !== 'off');
+  useEffect(() => localStorage.setItem('lifelink-glass', glass ? 'on' : 'off'), [glass]);
   const [dark, setDark] = useState<boolean>(() => localStorage.getItem('lifelink-theme') === 'dark');
   const [activeTab, setActiveTab] = useState<NavTab>('dispatch');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
@@ -47,6 +49,7 @@ export function App() {
   const [blockedRoads, setBlockedRoads] = useState<BlockedRoad[]>([]);
 
   // Dispatch configuration state
+  const [supplierId, setSupplierId] = useState('B01');
   const [selectedHospitalId, setSelectedHospitalId] = useState('H12');
   const [bloodGroup, setBloodGroup] = useState<BloodGroup>('O+');
   const [units, setUnits] = useState(2);
@@ -141,7 +144,7 @@ export function App() {
         setMajorRoads(mr.roads);
         setBlockedRoads(mr.blocked);
       } catch (e: any) {
-        showToast('error', 'Failed to connect to LifeLink backend', e.message);
+        showToast('error', 'Unable to load the road network', e.message);
       }
     })();
   }, [showToast]);
@@ -164,6 +167,7 @@ export function App() {
       b?: number;
       fit?: boolean;
       snapshot?: string | null;
+      supplier?: string;
     }) => {
       if (gpsEnabled && !origin) return;
       const request = ++routeRequest.current;
@@ -176,6 +180,7 @@ export function App() {
       try {
         const res = await api.calculateRoutes({
           hospital_id: hid,
+          supplier_id: opts?.supplier ?? supplierId,
           origin,
           traffic_id: opts?.snapshot === undefined ? trafficId : opts.snapshot ?? undefined,
           mode,
@@ -198,7 +203,7 @@ export function App() {
         if (request === routeRequest.current) setLoadingRoute(false);
       }
     },
-    [selectedHospitalId, routingMode, deadlineMin, alpha, beta, showToast, gpsEnabled, gps.fix, trafficId],
+    [supplierId, selectedHospitalId, routingMode, deadlineMin, alpha, beta, showToast, gpsEnabled, gps.fix, trafficId],
   );
 
   // Keep the preview aligned with the device without computing alternatives on every fix.
@@ -228,6 +233,7 @@ export function App() {
       try {
         const cmp = await api.compareModes({
           hospital_id: hid,
+          supplier_id: supplierId,
           origin,
           traffic_id: trafficId,
           alpha_roughness: alpha,
@@ -241,7 +247,7 @@ export function App() {
         setLoadingRoute(false);
       }
     },
-    [selectedHospitalId, alpha, beta, deadlineMin, showToast, trafficId, gps.fix, gpsEnabled],
+    [supplierId, selectedHospitalId, alpha, beta, deadlineMin, showToast, trafficId, gps.fix, gpsEnabled],
   );
 
   const projected = useMemo(() => gpsEnabled && gps.fix && activeDelivery
@@ -448,7 +454,7 @@ export function App() {
       window.clearTimeout(timer);
       setFlowBusy(false);
     };
-  }, [liveTraffic, trafficConfigured, trafficReady, selectedHospitalId, gpsEnabled]);
+  }, [liveTraffic, trafficConfigured, trafficReady, selectedHospitalId, supplierId, gpsEnabled]);
 
   // Browsers can suspend polling on a background tab. Never display an expired feed as live.
   useEffect(() => {
@@ -464,6 +470,22 @@ export function App() {
     setFlow(null);
     setFlowError('');
     setCompareResult(null);
+  };
+  const changeSupplier = (id: string) => {
+    if (activeDelivery || starting || id === supplierId || id === selectedHospitalId) return;
+    clearTrafficSnapshot();
+    setRouteResp(null);
+    setSupplierId(id);
+    calculateRoutes({ supplier: id, fit: true, snapshot: null });
+  };
+  const changeHospital = (id: string) => {
+    if (activeDelivery || starting || id === selectedHospitalId) return;
+    const supplier = supplierId === id ? 'B01' : supplierId;
+    clearTrafficSnapshot();
+    setRouteResp(null);
+    setSelectedHospitalId(id);
+    setSupplierId(supplier);
+    calculateRoutes({ hid: id, supplier, fit: true, snapshot: null });
   };
   const stopTraffic = () => {
     clearTrafficSnapshot();
@@ -571,6 +593,7 @@ export function App() {
       setStarting(true);
       const res = await api.startDelivery({
         origin,
+        supplier_id: supplierId,
         traffic_id: trafficId,
         hospital_id: selectedHospitalId,
         blood_group: bloodGroup,
@@ -633,7 +656,7 @@ export function App() {
       const res = await api.cancelDelivery(activeDelivery.delivery_id);
       setInventory(res.inventory);
     } catch (e: any) {
-      showToast('error', 'Cancellation not confirmed', 'Check the server and retry to release simulated stock.');
+      showToast('error', 'Cancellation not confirmed', 'Retry to release simulated stock.');
       return;
     }
     setTrackingStopped(false);
@@ -646,10 +669,23 @@ export function App() {
   };
 
   // Presentation Demo Mode Scenarios (1–8)
+  // Guided demos assume the original GMC pickup. Start after the state change.
+  const [pendingDemo, setPendingDemo] = useState<number | null>(null);
+  useEffect(() => {
+    if (pendingDemo !== null && supplierId === 'B01') {
+      setPendingDemo(null);
+      void runDemoScenario(pendingDemo);
+    }
+  }, [pendingDemo, supplierId]);
   const runDemoScenario = async (id: number) => {
     if (activeDelivery || gpsEnabled || liveTraffic || starting) {
       setActiveTab('dispatch');
       showToast('warning', 'Switch to simulation first', 'Finish or cancel the current trip and select simulated location and traffic to run demos.');
+      return;
+    }
+    if (supplierId !== 'B01') {
+      changeSupplier('B01');
+      setPendingDemo(id);
       return;
     }
     setActiveDelivery(null);
@@ -776,7 +812,7 @@ export function App() {
   };
 
   return (
-    <div className="h-[100dvh] w-screen flex flex-col overflow-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+    <div data-glass={glass} className="glass-app h-[100dvh] w-screen flex flex-col overflow-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
       <TopBar
         dataMode={[gpsEnabled && (!gps.fix ? 'GPS pending' : isApproximate(gps.fix) ? 'Approximate GPS' : 'Live GPS'), flow && 'TomTom + simulated'].filter(Boolean).join(' · ') || 'Simulation'}
         dark={dark}
@@ -812,13 +848,9 @@ export function App() {
               bloodBank={bloodBank}
               hospitals={hospitals}
               selectedHospitalId={selectedHospitalId}
-              onSelectHospital={(id) => {
-                if (activeDelivery || starting || id === selectedHospitalId) return;
-                clearTrafficSnapshot();
-                setRouteResp(null);
-                setSelectedHospitalId(id);
-                calculateRoutes({ hid: id, fit: true, snapshot: null });
-              }}
+              supplierId={supplierId}
+              onSelectSupplier={changeSupplier}
+              onSelectHospital={changeHospital}
               bloodGroup={bloodGroup}
               onChangeBloodGroup={setBloodGroup}
               units={units}
@@ -901,7 +933,7 @@ export function App() {
           )}
 
           {activeTab === 'inventory' && (
-            <InventoryPage inventory={inventory} onInventoryChange={setInventory} />
+            <InventoryPage hospitals={hospitals} initialId={supplierId} inventory={inventory} onInventoryChange={setInventory} />
           )}
 
           {activeTab === 'resilience' && (
@@ -909,12 +941,7 @@ export function App() {
               bloodBank={bloodBank}
               hospitals={hospitals}
               selectedHospitalId={selectedHospitalId}
-              onSelectHospital={id => {
-                if (!activeDelivery) {
-                  setSelectedHospitalId(id);
-                  calculateRoutes({ hid: id, fit: true });
-                }
-              }}
+              onSelectHospital={changeHospital}
               mapLayer={mapLayer}
               onChangeMapLayer={setMapLayer}
               blockedRoads={blockedRoads}
@@ -937,6 +964,8 @@ export function App() {
 
           {activeTab === 'settings' && (
             <SettingsPage
+              glass={glass}
+              onToggleGlass={() => setGlass(g => !g)}
               trafficConfigured={trafficConfigured}
               dark={dark}
               onToggleTheme={() => setDark((d) => !d)}

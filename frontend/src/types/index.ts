@@ -189,11 +189,17 @@ export interface InventoryItem {
   status: 'available' | 'low_stock' | 'out_of_stock';
 }
 
-export interface InventorySnapshot {
+export interface InventorySnapshot extends FacilityStock {
+  locations: Record<string, FacilityStock>;
   simulated: boolean;
-  blood_bank_id: string;
   disclaimer: string;
   low_stock_threshold: number;
+}
+
+export interface FacilityStock {
+  role: string;
+  links: string[];
+  blood_bank_id: string;
   total_available_units: number;
   total_reserved_units: number;
   groups: Record<BloodGroup, number>;
@@ -247,6 +253,7 @@ export interface ActiveDeliveryState {
 }
 
 export interface HistoryRecord {
+  supplier_id?: string;
   delivery_id: string;
   hospital_name: string;
   blood_group: string;

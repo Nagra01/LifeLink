@@ -1,3 +1,4 @@
+import { isPages } from '../deployment';
 import { LocateFixed, Radio, Route, TrafficCone, RefreshCw } from 'lucide-react';
 import type { TrafficSnapshot } from '../services/api';
 import { isApproximate, type Fix } from '../services/gps';
@@ -31,7 +32,7 @@ export function DispatchSources({ sources, active, covered }: {
             <Route /> Simulated
           </button>
           <button disabled={active || starting} aria-pressed={gpsEnabled} onClick={() => sources.changeGPS(true)}
-            title="Use this browser’s location for routing on the local server">
+            title={isPages ? 'Calculate routes in this tab using your location' : 'Use this browser’s location for routing on the local server'}>
             <LocateFixed /> Live GPS
           </button>
         </div>
@@ -45,21 +46,28 @@ export function DispatchSources({ sources, active, covered }: {
               : <span className="tabular-nums">{fix.lat.toFixed(5)}, {fix.lon.toFixed(5)} · ±{Math.ceil(fix.accuracy)} m</span>
             : 'Waiting for location permission or a GPS fix…')}
           {gpsError && <button onClick={sources.retryGPS} className="ml-2 font-bold underline">Retry</button>}
-          <div>Device location goes to this routing server. {active ? 'Cancel to stop tracking.' : 'Switch to simulated to stop.'}</div>
+          <div>{isPages ? 'This tab processes your location for routing.' : 'Device location goes to this routing server.'} {active ? 'Cancel to stop tracking.' : 'Switch to simulated to stop.'}</div>
         </div>
       )}
-      <div className="source-row">
-        <span>Traffic</span>
-        <div role="group" aria-label="Traffic source">
-          <button disabled={starting} aria-pressed={!liveTraffic} onClick={() => sources.changeTraffic(false)}>
-            <TrafficCone /> Simulated
-          </button>
-          <button disabled={starting} aria-pressed={liveTraffic}
-            onClick={() => sources.changeTraffic(true)} title="Sample route road locations with TomTom every 90 seconds">
-            {flowBusy ? <RefreshCw className="animate-spin" /> : <Radio />} Live traffic
-          </button>
+      {isPages ? (
+        <div className="source-info flex items-center gap-2">
+          <TrafficCone className="h-4 w-4 shrink-0" />
+          <span>Simulated traffic · GitHub Pages</span>
         </div>
-      </div>
+      ) : (
+        <div className="source-row">
+          <span>Traffic</span>
+          <div role="group" aria-label="Traffic source">
+            <button disabled={starting} aria-pressed={!liveTraffic} onClick={() => sources.changeTraffic(false)}>
+              <TrafficCone /> Simulated
+            </button>
+            <button disabled={starting} aria-pressed={liveTraffic}
+              onClick={() => sources.changeTraffic(true)} title="Sample route road locations with TomTom every 90 seconds">
+              {flowBusy ? <RefreshCw className="animate-spin" /> : <Radio />} Live traffic
+            </button>
+          </div>
+        </div>
+      )}
       {flowError && <div role="alert" className="source-alert">
         {flowError} Using simulated traffic. {liveTraffic && 'Live traffic will retry automatically.'}
       </div>}

@@ -1,12 +1,14 @@
 {
   "name": "lifelink-frontend",
-  "license": "GPL-3.0-only",
+  "license": "SEE LICENSE IN ../LICENSE",
   "private": true,
   "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite --port 5173",
     "build": "tsc && vite build",
+    "build:pages": "tsc && vite build --mode pages --base /LifeLink/ && python ../scripts/build_pages.py",
+    "preview:pages": "vite preview --base /LifeLink/ --port 4173",
     "preview": "vite preview --port 4173"
   },
   "dependencies": {
